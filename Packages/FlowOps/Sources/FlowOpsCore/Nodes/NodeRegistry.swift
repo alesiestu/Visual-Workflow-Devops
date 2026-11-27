@@ -23,6 +23,11 @@ public struct NodeRegistry: Sendable {
         executors.keys.sorted()
     }
 
+    /// Tutti i nodi disponibili, ordinati per nome: è la libreria nodi dell'interfaccia.
+    public var allExecutors: [any NodeExecutor] {
+        executors.values.sorted { $0.displayName < $1.displayName }
+    }
+
     /// I nodi già implementati. Gli altri (SSH, HTTP, Condition, …) si aggiungeranno qui.
     public static var standard: NodeRegistry {
         NodeRegistry(executors: [

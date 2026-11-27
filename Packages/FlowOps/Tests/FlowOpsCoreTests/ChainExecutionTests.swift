@@ -244,6 +244,57 @@ struct ChainExecutionTests {
         #expect(status == .success)
     }
 
+    @Test("Interrompere la RunSession chiude comunque il report")
+    func cancelRunSession() async throws {
+        let workflow = Workflow(
+            name: "Interruzione dall'interfaccia",
+            nodes: [
+                WorkflowNode(
+                    id: "lungo",
+                    type: "shell",
+                    name: "Script lungo",
+                    parameters: ["script": .string("sleep 10"), "timeoutSeconds": .double(0)]
+                ),
+                WorkflowNode(
+                    id: "dopo",
+                    type: "shell",
+                    name: "Dopo",
+                    parameters: ["script": .string("echo ok")]
+                ),
+            ],
+            connections: [Connection(from: "lungo", to: "dopo")]
+        )
+
+        let session = WorkflowEngine().start(workflow)
+
+        let stopper = Task {
+            try await Task.sleep(for: .milliseconds(300))
+            session.cancel()
+        }
+        defer { stopper.cancel() }
+
+        // Chi guarda continua a consumare: deve ricevere l'esito della run interrotta.
+        var report: ExecutionReport?
+        var cancellati = 0
+        for await update in session.updates {
+            switch update {
+            case .finished(let value):
+                report = value
+            case .event(.nodeFinished(_, _, let status, _, _, _)) where status == .cancelled:
+                cancellati += 1
+            default:
+                break
+            }
+        }
+
+        let esito = try #require(report)
+        #expect(esito.status == .cancelled)
+        #expect(esito.result(for: "lungo")?.status == .cancelled)
+        #expect(esito.result(for: "dopo")?.status == .cancelled)
+        #expect(cancellati >= 1)
+        #expect(esito.duration < 5)
+    }
+
     @Test("Annullare la Task interrompe la run")
     func cancellation() async throws {
         let workflow = Workflow(

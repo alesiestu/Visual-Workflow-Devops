@@ -6,6 +6,8 @@ import Foundation
 /// così si può far partire una catena con un valore iniziale.
 public struct ManualTriggerExecutor: NodeExecutor {
     public let typeIdentifier = "trigger.manual"
+    public let displayName = "Avvio manuale"
+    public let symbolName = "play.circle"
 
     public init() {}
 

@@ -50,8 +50,23 @@ public struct WorkflowEngine: Sendable {
 
             if wasCancelled || Task.isCancelled {
                 wasCancelled = true
-                results.append(
-                    Self.makeResult(node: node, status: .cancelled, output: nil, message: nil, startedAt: Date())
+                let result = Self.makeResult(
+                    node: node,
+                    status: .cancelled,
+                    output: nil,
+                    message: "Annullato: la run è stata interrotta.",
+                    startedAt: Date()
+                )
+                results.append(result)
+                onEvent(
+                    .nodeFinished(
+                        nodeID: node.id,
+                        nodeName: node.name,
+                        status: .cancelled,
+                        message: result.message,
+                        duration: 0,
+                        timestamp: result.finishedAt
+                    )
                 )
                 continue
             }

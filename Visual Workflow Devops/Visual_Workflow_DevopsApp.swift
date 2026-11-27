@@ -12,6 +12,8 @@ struct Visual_Workflow_DevopsApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .frame(minWidth: 820, minHeight: 520)
         }
+        .defaultSize(width: 1080, height: 680)
     }
 }

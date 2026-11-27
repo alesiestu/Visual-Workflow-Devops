@@ -13,6 +13,8 @@ import Foundation
 /// Il campo `text` è quello che il nodo successivo riceve su stdin.
 public struct ShellExecutor: NodeExecutor {
     public let typeIdentifier = "shell"
+    public let displayName = "Script shell"
+    public let symbolName = "terminal"
 
     public static let defaultShell = "/bin/zsh"
     public static let defaultTimeout: TimeInterval = 60

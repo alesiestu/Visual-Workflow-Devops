@@ -7,6 +7,12 @@ public protocol NodeExecutor: Sendable {
     /// Valore che i file di workflow mettono in `type`, es. `shell`.
     var typeIdentifier: String { get }
 
+    /// Nome del nodo nella libreria dell'interfaccia.
+    var displayName: String { get }
+
+    /// Nome di un simbolo SF da usare come icona.
+    var symbolName: String { get }
+
     /// Esegue il nodo. Lanciare un errore significa "nodo fallito": il motore
     /// lo registra e salta i nodi a valle.
     func execute(
@@ -21,6 +27,8 @@ public protocol NodeExecutor: Sendable {
 
 extension NodeExecutor {
     public var defaultParameters: [String: JSONValue] { [:] }
+    public var displayName: String { typeIdentifier }
+    public var symbolName: String { "square.dashed" }
 }
 
 /// Input di un nodo: gli output dei nodi a monte, nell'ordine delle connessioni.

@@ -6,16 +6,17 @@ un motore di esecuzione per il lavoro quotidiano di sviluppo e sistemistica.
 
 ## Stato
 
-**Blocco 1 completato**: il motore di esecuzione esiste, è testato e si guida da
-riga di comando. Il flusso minimo — l'output di uno script che entra in un altro
-script — funziona end-to-end. L'interfaccia non c'è ancora.
+**Blocchi 1 e 2 completati**: il motore di esecuzione esiste, è testato e si
+guida da riga di comando; l'app macOS mostra i workflow, li esegue con Run, li
+interrompe con Stop e mostra i log nella console. Il canvas non c'è ancora: i
+nodi si vedono in elenco, nell'ordine di esecuzione.
 
 ## Com'è organizzato il repo
 
 | Percorso | Cosa contiene |
 | --- | --- |
 | `Visual Workflow Devops.xcodeproj` | progetto Xcode dell'app (target SwiftUI macOS) |
-| `Visual Workflow Devops/` | sorgenti dell'app: per ora il template SwiftUI |
+| `Visual Workflow Devops/` | sorgenti dell'app: libreria, runner e viste |
 | `Packages/FlowOps/` | package SPM con il motore, indipendente dall'interfaccia |
 | `Packages/FlowOps/Sources/FlowOpsCore/` | modello, grafo, motore, nodi, esecuzione processi |
 | `Packages/FlowOps/Sources/flowops-cli/` | `flowops`, runner da terminale |
@@ -24,9 +25,35 @@ script — funziona end-to-end. L'interfaccia non c'è ancora.
 | `docs/formato-workflow.md` | schema del file `.flowops.json` e convenzioni dei nodi |
 
 Il motore sta in un package separato di proposito: si compila e si testa in meno
-di un secondo senza aprire Xcode, e l'app lo importerà con `import FlowOpsCore`.
+di un secondo senza aprire Xcode. L'app lo importa con `import FlowOpsCore`; la
+dipendenza locale è dichiarata nel progetto (`"packages"` +
+`"package-product-members"`) ed è stata aggiunta con
+`xcrun xcodeproj pkg add-local`, il CLI di Xcode 27 per il formato `project.xcproj`.
 
-## Provarlo adesso
+## L'app
+
+Si apre il progetto in Xcode e si preme Run, oppure da terminale:
+
+```bash
+xcodebuild -project "Visual Workflow Devops.xcodeproj" -scheme "Visual Workflow Devops" -configuration Debug build
+```
+
+Cosa fa oggi:
+
+- **sidebar** con i workflow trovati in
+  `~/Library/Application Support/FlowOps/Workflows` e la libreria dei nodi
+  disponibili; `Apri…` carica un `.flowops.json` da qualsiasi cartella;
+- **elenco dei nodi** nell'ordine di esecuzione, con stato per nodo (in corso,
+  ok, fallito, saltato, annullato) e durata;
+- **Run** (⌘R) e **Stop**: Stop interrompe la run, termina il processo figlio e
+  chiude comunque il report, marcando i nodi come annullati;
+- **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
+  della run.
+
+Al primo avvio, se la cartella è vuota, l'app ci scrive un workflow di partenza
+("Primo flusso") che fa passare il risultato di uno script a un altro.
+
+## Provare il motore da terminale
 
 ```bash
 swift build --package-path Packages/FlowOps
@@ -88,10 +115,10 @@ in [docs/formato-workflow.md](docs/formato-workflow.md).
   Modello JSON del workflow, grafo validato, motore, nodi `trigger.manual` e
   `shell`, esecuzione processi con timeout e annullamento, eventi, report, CLI,
   19 test.
-- **Blocco 2 — app che esegue**
-  Il package agganciato al progetto Xcode, finestra con sidebar dei workflow,
-  elenco dei nodi, pulsante Run e console che consuma gli `ExecutionEvent`.
-  Nessun canvas: prima far girare un workflow dall'app.
+- **Blocco 2 — app che esegue** ✅
+  Package agganciato al progetto Xcode, sidebar dei workflow e libreria nodi,
+  elenco dei nodi con stato, Run/Stop e console che consuma gli
+  `ExecutionEvent` tramite `WorkflowEngine.start(…)`.
 - **Blocco 3 — canvas**
   Nodi trascinabili, connessioni, inspector dei parametri a destra.
   Da valutare prima di adottarla: la libreria SwiftFlow trovata su GitHub
@@ -117,6 +144,13 @@ in [docs/formato-workflow.md](docs/formato-workflow.md).
 
 - Un workflow locale non gira a Mac spento: vale per i trigger schedulati del
   blocco 7. Il blocco 9 è la risposta, se servirà.
-- Il nodo `shell` esegue script arbitrari con i permessi dell'utente. Quando
-  l'app verrà distribuita o sandboxata (entitlements, notarizzazione) la cosa va
-  ripensata; in sviluppo non è un problema.
+- **App Sandbox disattivata** (`ENABLE_APP_SANDBOX = NO` sul target app).
+  Con la sandbox attiva gli script partono ma ereditano la sandbox dell'app:
+  niente accesso a `~/`, niente rete, quindi niente SSH, HTTP, Docker o audit
+  Proxmox. Hardened runtime resta attivo. Conseguenza: distribuzione diretta con
+  notarizzazione, non Mac App Store.
+- Il nodo `shell` esegue script arbitrari con i permessi dell'utente: un
+  workflow aperto da fuori va letto prima di premere Run, esattamente come uno
+  script scaricato.
+- La console mostra l'output di un nodo quando il nodo finisce, non riga per
+  riga mentre gira: lo streaming in tempo reale è il blocco 6.

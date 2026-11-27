@@ -3,6 +3,10 @@
 Un workflow è un singolo file JSON (`*.flowops.json`), pensato per stare in git e
 restare leggibile a mano.
 
+L'app cerca i workflow in `~/Library/Application Support/FlowOps/Workflows` e,
+con `Apri…`, ne carica uno da qualsiasi cartella. La CLI `flowops` prende il
+percorso del file.
+
 ```json
 {
   "schemaVersion": 1,
