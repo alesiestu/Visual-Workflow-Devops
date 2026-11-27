@@ -6,23 +6,43 @@ un motore di esecuzione per il lavoro quotidiano di sviluppo e sistemistica.
 
 ## Stato
 
-**Blocchi 1, 2 e 3 completati**: il motore di esecuzione esiste, è testato e si
-guida da riga di comando; l'app macOS mostra i workflow su un canvas dove i nodi
-si trascinano e si collegano, ne modifica i parametri nell'inspector, li esegue
-con Run, li interrompe con Stop e mostra i log nella console.
+**v0.1.0 — prima release utilizzabile.** Si costruisce un workflow sul canvas,
+lo si esegue e si guardano i log, tutto in locale. Il motore ha 27 test, l'app
+si installa nella cartella Applicazioni. Cosa c'è dentro, nel dettaglio:
+[CHANGELOG.md](CHANGELOG.md).
+
+Fatti i blocchi 1, 2 e 3 della roadmap qui sotto, più l'agente che scrive gli
+script e l'output strutturato di ogni nodo.
+
+Il progetto è aperto ai contributi: come partire è scritto in
+[Contribuire](#contribuire).
+
+## Requisiti
+
+| | |
+| --- | --- |
+| Sistema | macOS 27.2 o successivo |
+| Xcode | 27.2 o successivo (il progetto usa il formato `project.xcproj`) |
+| Swift | 6.0+ (incluso in Xcode) |
+
+Il motore (`Packages/FlowOps`) richiede solo macOS 15+ e si compila con il solo
+toolchain Swift, senza Xcode: chi vuole lavorare sul motore non ha bisogno
+d'altro. Il target alto dell'app dipende dal formato di progetto di Xcode 27 e
+si può abbassare se serve far girare l'app su macOS meno recenti.
 
 ## Com'è organizzato il repo
 
 | Percorso | Cosa contiene |
 | --- | --- |
 | `Visual Workflow Devops.xcodeproj` | progetto Xcode dell'app (target SwiftUI macOS) |
-| `Visual Workflow Devops/` | sorgenti dell'app: libreria, runner e viste |
+| `Visual Workflow Devops/` | sorgenti dell'app: libreria dei workflow, runner, canvas, inspector, editor e agente |
 | `Packages/FlowOps/` | package SPM con il motore, indipendente dall'interfaccia |
 | `Packages/FlowOps/Sources/FlowOpsCore/` | modello, grafo, motore, nodi, esecuzione processi |
 | `Packages/FlowOps/Sources/flowops-cli/` | `flowops`, runner da terminale |
 | `Packages/FlowOps/Tests/` | test del motore (swift-testing) |
 | `Examples/` | workflow di esempio in JSON |
 | `docs/formato-workflow.md` | schema del file `.flowops.json` e convenzioni dei nodi |
+| `CHANGELOG.md` | cosa c'è in ogni versione |
 
 Il motore sta in un package separato di proposito: si compila e si testa in meno
 di un secondo senza aprire Xcode. L'app lo importa con `import FlowOpsCore`; la
@@ -30,7 +50,11 @@ dipendenza locale è dichiarata nel progetto (`"packages"` +
 `"package-product-members"`) ed è stata aggiunta con
 `xcrun xcodeproj pkg add-local`, il CLI di Xcode 27 per il formato `project.xcproj`.
 
-## L'app
+## Installare
+
+```bash
+git clone https://github.com/alesiestu/Visual-Workflow-Devops.git
+```
 
 Si apre il progetto in Xcode e si preme Run, oppure da terminale:
 
@@ -55,17 +79,22 @@ notarizzazione.
 Cosa fa oggi:
 
 - **sidebar** con i workflow trovati in
-  `~/Library/Application Support/FlowOps/Workflows` e la libreria dei nodi
-  disponibili; `Apri…` carica un `.flowops.json` da qualsiasi cartella;
+  `~/Library/Application Support/FlowOps/Workflows`, raggruppabili in sezioni:
+  `Nuovo` ne crea uno, `Apri…` carica un `.flowops.json` da qualsiasi cartella,
+  il menu col tasto destro lo mostra nel Finder o lo sposta nel cestino. Il
+  nome del workflow si modifica sopra il canvas;
 - **canvas**: nodi trascinabili, connessioni a curva, pan trascinando lo sfondo,
-  zoom con pinch o dai pulsanti, `Inquadra tutti i nodi`. Doppio click sullo
-  sfondo per un nuovo script, trascinamento dalla pallina d'uscita di un nodo
+  zoom con pinch o dai pulsanti, `Inquadra tutti i nodi` e `Centra avvio`.
+  Doppio click sullo sfondo per un nuovo script, il pulsante su una card per
+  aggiungerne uno subito dopo, trascinamento dalla pallina d'uscita di un nodo
   all'altro per collegarli (i collegamenti che creerebbero un ciclo vengono
-  rifiutati), click su una connessione per selezionarla;
+  rifiutati), click su una connessione per selezionarla, menu col tasto destro
+  su un nodo per duplicarlo o eliminarlo;
 - **inspector**: nome e parametri del nodo selezionato — per lo `shell`: script,
   interprete, cartella di lavoro, timeout, input su stdin, tolleranza dell'exit
   code — più Duplica ed Elimina. Eliminare un nodo rimuove anche le sue
-  connessioni;
+  connessioni. Il **tag** del nodo (il suo id) si rinomina da qui e le
+  connessioni lo seguono;
 - **editor degli script**: non un campo per comandi ma un editor di codice
   (`NSTextView`) — monospace, numeri di riga, nessuna sostituzione tipografica
   (le virgolette restano dritte, altrimenti lo script non parte), Tab che
@@ -80,6 +109,9 @@ Cosa fa oggi:
   nodo** entro un secondo. Chiudendo la sessione il file temporaneo sparisce.
   Terminali e browser non compaiono nell'elenco: aprire uno script con un
   terminale lo eseguirebbe invece di aprirlo;
+- **agente che scrive lo script**: dal nodo si chiede a Pi, Claude Code o Codex
+  di scrivere o correggere lo script, con la conversazione accanto all'editor;
+  quale agente e quale modello si scelgono in Impostazioni;
 - **stato della run sul canvas**: ogni card mostra se il nodo sta girando, è
   andato bene, è fallito, è stato saltato o annullato;
 - **output strutturato**: dopo una run l'inspector mostra il JSON del nodo —
@@ -145,11 +177,12 @@ esecuzione), `flowops nodes` (tipi disponibili).
 
 Regole di esecuzione, volutamente poche:
 
-- un nodo riceve gli output dei nodi a monte, nell'ordine delle connessioni;
+- un nodo riceve gli output dei nodi a monte, nell'ordine delle connessioni, e
+  può riprendere per nome il risultato di qualsiasi nodo eseguito prima di lui;
 - se un nodo fallisce, i nodi a valle sono `skipped`, i rami indipendenti
   proseguono, la run è `failure`;
-- annullare la `Task` termina il processo in corso e chiude la run come
-  `cancelled` (è ciò su cui si appoggerà il pulsante Stop).
+- fermare la run (il pulsante Stop) termina il processo in corso e chiude
+  comunque il report, con i nodi marcati `cancelled`.
 
 Il passaggio dati fra script — `FLOW_INPUT`, il campo `text`, il JSON di ogni
 nodo e le variabili `FLOW_OUT_<TAG>_…` con cui si riprende una riga o un campo
@@ -159,8 +192,7 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
 
 - **Blocco 1 — motore e flusso minimo** ✅
   Modello JSON del workflow, grafo validato, motore, nodi `trigger.manual` e
-  `shell`, esecuzione processi con timeout e annullamento, eventi, report, CLI,
-  19 test.
+  `shell`, esecuzione processi con timeout e annullamento, eventi, report, CLI.
 - **Blocco 2 — app che esegue** ✅
   Package agganciato al progetto Xcode, sidebar dei workflow e libreria nodi,
   elenco dei nodi con stato, Run/Stop e console che consuma gli
@@ -181,9 +213,9 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
   evita di piegare il nostro modello a quello di una libreria sul pezzo
   centrale dell'app. Se un giorno servisse reggere centinaia di nodi,
   `AudioKit/Flow` è il piano B.
-- **Blocco 4 — persistenza**
-  File `.flowops.json` come formato di verità (versionabile in git) e SwiftData
-  per lo storico delle esecuzioni.
+- **Blocco 4 — persistenza** (a metà)
+  I file `.flowops.json` sono il formato di verità e l'editor ci scrive a ogni
+  modifica. Manca lo storico delle esecuzioni, che andrà in SwiftData.
 - **Blocco 5 — i nodi che servono davvero**
   SSH, HTTP, Condition, Loop, Data/trasformazione JSON.
 - **Blocco 6 — esecuzione seria**
@@ -191,16 +223,65 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
 - **Blocco 7 — credenziali e trigger**
   Keychain per le credenziali, notifiche macOS, trigger schedulati
   (LaunchAgent) e webhook.
-- **Blocco 8 — integrazioni**
-  AI Agent (LM Studio, Ollama, Claude), Semaphore/Ansible, Docker, GitHub.
+- **Blocco 8 — integrazioni** (a metà)
+  L'agente che scrive gli script c'è già (Pi, Claude Code, Codex, con modelli
+  locali via LM Studio). Mancano il nodo AI Agent dentro il workflow e le
+  integrazioni Semaphore/Ansible, Docker, GitHub.
 - **Blocco 9 — runner remoto** (eventuale)
   Un runner Linux per i workflow che devono girare a Mac spento, con il Mac come
   editor e centro di controllo.
+
+## Contribuire
+
+Le proposte sono benvenute: il progetto nasce per uso personale ma è pensato
+per crescere a blocchi, e la roadmap qui sopra dice dove manca roba.
+
+**Segnalare un problema o proporre un'idea.** Apri una
+[issue](https://github.com/alesiestu/Visual-Workflow-Devops/issues). Per un
+malfunzionamento aiuta avere: cosa stavi facendo, cosa ti aspettavi, cosa è
+successo, la versione di macOS, e — se riguarda l'esecuzione — il workflow
+`.flowops.json` che lo riproduce (togli prima dati e credenziali dagli script).
+
+**Proporre una modifica.**
+
+1. fai un fork e un branch con un nome parlante (`nodo-ssh`, `fix-timeout`);
+2. prima di scrivere codice, se la modifica è grossa apri una issue: evita di
+   lavorare su qualcosa che sta già facendo qualcun altro;
+3. i test del motore devono restare verdi, e le modifiche al motore arrivano
+   con i loro test:
+
+   ```bash
+   swift test --package-path Packages/FlowOps
+   ```
+
+4. apri una pull request verso `main` spiegando **perché**, non solo cosa: il
+   come si legge dal diff.
+
+**Aggiungere un tipo di nodo** è la strada più semplice per contribuire, perché
+non tocca il motore:
+
+1. scrivi un tipo che rispetta `NodeExecutor` in
+   `Packages/FlowOps/Sources/FlowOpsCore/Nodes/`, con il suo `typeIdentifier`,
+   nome e icona;
+2. registralo in `NodeRegistry.standard`;
+3. aggiungi i test e due righe in `docs/formato-workflow.md` con i parametri
+   che accetta e l'output che produce.
+
+**Stile.** Il codice è commentato in italiano e i commenti spiegano il perché,
+non il cosa; i nomi pubblici seguono le convenzioni Swift. Niente dipendenze
+esterne senza una ragione discussa in una issue: oggi il motore non ne ha
+nessuna, ed è un pregio da difendere.
 
 ## Vincoli noti
 
 - Un workflow locale non gira a Mac spento: vale per i trigger schedulati del
   blocco 7. Il blocco 9 è la risposta, se servirà.
+- L'app chiede **macOS 27.2**, molto recente: è il target con cui è nata, non
+  una scelta ragionata. Abbassarlo è un contributo utile — serve verificare le
+  API usate nelle viste (`onGeometryChange`, `MagnifyGesture`, i materiali di
+  sfondo) e sostituire quelle troppo nuove.
+- Non c'è una build pronta da scaricare: l'app va compilata. Per distribuirla
+  firmata e notarizzata servirebbe un account Apple Developer a pagamento.
 - **App Sandbox disattivata** (`ENABLE_APP_SANDBOX = NO` sul target app).
   Con la sandbox attiva gli script partono ma ereditano la sandbox dell'app:
   niente accesso a `~/`, niente rete, quindi niente SSH, HTTP, Docker o audit
@@ -216,3 +297,8 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
   funziona.
 - Mentre uno script è aperto in un editor esterno si può modificarlo anche
   nell'app: le due copie restano allineate, ma l'ultimo salvataggio vince.
+
+## Licenza
+
+[MIT](LICENSE). Puoi usarlo, modificarlo e ridistribuirlo, anche in progetti
+commerciali, tenendo l'avviso di copyright.
