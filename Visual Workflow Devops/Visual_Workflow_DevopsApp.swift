@@ -15,5 +15,7 @@ struct Visual_Workflow_DevopsApp: App {
                 .frame(minWidth: 820, minHeight: 520)
         }
         .defaultSize(width: 1080, height: 680)
+
+        Settings { AgentSettings() }
     }
 }

@@ -98,6 +98,77 @@ final class WorkflowLibrary {
         }
     }
 
+    /// Crea un workflow nuovo con il solo nodo di avvio, e lo restituisce.
+    @discardableResult
+    func createWorkflow(name: String = "Nuovo workflow") -> WorkflowFile? {
+        let nomeUnico = nomeDisponibile(perBase: name)
+        let workflow = Workflow(
+            name: nomeUnico,
+            nodes: [
+                WorkflowNode(
+                    id: "trigger",
+                    type: "trigger.manual",
+                    name: "Avvio manuale",
+                    position: CanvasPoint(x: 120, y: 140),
+                    parameters: [:]
+                )
+            ],
+            connections: []
+        )
+
+        let url = folder.appendingPathComponent(nomeFile(perNome: nomeUnico))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try workflow.write(to: url)
+        } catch {
+            problems.append("Non riesco a creare il workflow: \(error.localizedDescription)")
+            return nil
+        }
+
+        let file = WorkflowFile(url: url, workflow: workflow)
+        files.append(file)
+        files.sort { $0.workflow.name < $1.workflow.name }
+        return file
+    }
+
+    /// Sposta il workflow nel cestino: così un click di troppo si rimedia.
+    func moveToTrash(_ file: WorkflowFile) {
+        do {
+            try FileManager.default.trashItem(at: file.url, resultingItemURL: nil)
+            files.removeAll { $0.url == file.url }
+        } catch {
+            problems.append(
+                "Non riesco a cestinare \(file.url.lastPathComponent): \(error.localizedDescription)"
+            )
+        }
+    }
+
+    private func nomeDisponibile(perBase base: String) -> String {
+        let esistenti = Set(files.map(\.workflow.name))
+        if !esistenti.contains(base) { return base }
+        var contatore = 2
+        while esistenti.contains("\(base) \(contatore)") { contatore += 1 }
+        return "\(base) \(contatore)"
+    }
+
+    private func nomeFile(perNome nome: String) -> String {
+        let ammessi = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_ "))
+        let pulito = nome.lowercased().unicodeScalars
+            .map { ammessi.contains($0) ? Character($0) : "-" }
+            .reduce(into: "") { $0.append($1) }
+            .trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: " ", with: "-")
+        let base = pulito.isEmpty ? "workflow" : pulito
+
+        var candidato = "\(base).flowops.json"
+        var contatore = 2
+        while FileManager.default.fileExists(atPath: folder.appendingPathComponent(candidato).path) {
+            candidato = "\(base)-\(contatore).flowops.json"
+            contatore += 1
+        }
+        return candidato
+    }
+
     /// Aggiorna la copia in elenco dopo che l'editor ha salvato.
     func replace(_ file: WorkflowFile) {
         if let index = files.firstIndex(where: { $0.url == file.url }) {

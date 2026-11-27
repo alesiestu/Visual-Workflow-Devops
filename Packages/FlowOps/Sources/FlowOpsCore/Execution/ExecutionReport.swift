@@ -43,6 +43,7 @@ public struct NodeResult: Sendable, Codable {
     public let nodeName: String
     public let nodeType: String
     public let status: NodeRunStatus
+    public let inputText: String?
     public let output: JSONValue?
     /// Messaggio d'errore leggibile, presente solo se `status == .failure`.
     public let message: String?
@@ -56,6 +57,7 @@ public struct NodeResult: Sendable, Codable {
         nodeName: String,
         nodeType: String,
         status: NodeRunStatus,
+        inputText: String? = nil,
         output: JSONValue?,
         message: String?,
         startedAt: Date,
@@ -65,6 +67,7 @@ public struct NodeResult: Sendable, Codable {
         self.nodeName = nodeName
         self.nodeType = nodeType
         self.status = status
+        self.inputText = inputText
         self.output = output
         self.message = message
         self.startedAt = startedAt

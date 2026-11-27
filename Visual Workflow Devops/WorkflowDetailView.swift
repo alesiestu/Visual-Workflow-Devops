@@ -8,6 +8,7 @@ struct WorkflowDetailView: View {
     let library: WorkflowLibrary
 
     @State private var document: WorkflowDocument
+    @State private var logExpanded = false
     @State private var pan: CGSize = .zero
     @State private var zoom: CGFloat = 1
     @State private var viewportSize: CGSize = .zero
@@ -22,7 +23,8 @@ struct WorkflowDetailView: View {
     }
 
     var body: some View {
-        VSplitView {
+        VStack(spacing: 0) {
+            VSplitView {
             HSplitView {
                 VStack(spacing: 0) {
                     infoBar
@@ -49,12 +51,30 @@ struct WorkflowDetailView: View {
                 }
                 .frame(minWidth: 360)
 
-                NodeInspectorView(document: document)
+                NodeInspectorView(
+                    document: document,
+                    report: isMine ? runner.report : nil,
+                    canRun: graph != nil && !runner.isRunning,
+                    runWorkflow: runWorkflow
+                )
             }
             .frame(minHeight: 240)
+            .layoutPriority(1)
 
-            console
-                .frame(minHeight: 130)
+                if logExpanded { console.frame(minHeight: 80, idealHeight: 150) }
+            }
+            Divider()
+            Button {
+                logExpanded.toggle()
+            } label: {
+                Label("Log di esecuzione", systemImage: logExpanded ? "chevron.down" : "chevron.up")
+            }
+            .buttonStyle(.borderless)
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .onChange(of: document.workflow.nodes.count) { _, _ in
+            if !vistaMossaDallUtente { fitToContent() }
         }
         .onDeleteCommand { document.deleteSelection() }
         .onAppear {
@@ -64,6 +84,9 @@ struct WorkflowDetailView: View {
             ToolbarItemGroup {
                 addNodeMenu
                 zoomControls
+                Button("Centra avvio", systemImage: "scope") { centerStartGroup() }
+                    .labelStyle(.titleAndIcon)
+                    .help("Centra il gruppo collegato al nodo di avvio")
             }
             ToolbarItem(placement: .primaryAction) {
                 runButton
@@ -115,6 +138,11 @@ struct WorkflowDetailView: View {
         }
     }
 
+    private func runWorkflow() {
+        document.save()
+        runner.run(document.file)
+    }
+
     private var runButton: some View {
         Group {
             if runner.isRunning {
@@ -125,11 +153,7 @@ struct WorkflowDetailView: View {
                 }
                 .help("Interrompe la run e termina il processo in corso")
             } else {
-                Button {
-                    // Le modifiche in sospeso vanno su disco prima di eseguire.
-                    document.save()
-                    runner.run(document.file)
-                } label: {
+                Button(action: runWorkflow) {
                     Label("Run", systemImage: "play.fill")
                 }
                 .disabled(graph == nil)
@@ -143,6 +167,20 @@ struct WorkflowDetailView: View {
 
     private var infoBar: some View {
         HStack(spacing: 10) {
+            TextField(
+                "Nome del workflow",
+                text: Binding(
+                    get: { document.workflow.name },
+                    set: { document.rinominaWorkflow($0) }
+                )
+            )
+            .textFieldStyle(.plain)
+            .font(.callout.weight(.semibold))
+            .frame(maxWidth: 220)
+            .help("Il nome del workflow: si modifica qui")
+
+            Divider().frame(height: 14)
+
             if let graph {
                 Image(systemName: "arrow.triangle.branch")
                     .foregroundStyle(.secondary)
@@ -286,9 +324,28 @@ struct WorkflowDetailView: View {
         )
     }
 
+    private func centerStartGroup() {
+        let workflow = document.workflow
+        guard let first = workflow.nodes.first(where: { $0.type == "trigger.manual" }) ?? workflow.nodes.first else { return }
+        var neighbors: [String: [String]] = [:]
+        for edge in workflow.connections {
+            neighbors[edge.from, default: []].append(edge.to)
+            neighbors[edge.to, default: []].append(edge.from)
+        }
+        var group: Set<String> = [first.id]
+        var pending = [first.id]
+        while let current = pending.popLast() {
+            for neighbor in neighbors[current, default: []] where group.insert(neighbor).inserted {
+                pending.append(neighbor)
+            }
+        }
+        vistaMossaDallUtente = true
+        fitToContent(workflow.nodes.filter { group.contains($0.id) })
+    }
+
     /// Inquadra tutti i nodi nella vista.
-    private func fitToContent() {
-        let posizioni = document.workflow.nodes.compactMap(\.position)
+    private func fitToContent(_ nodes: [WorkflowNode]? = nil) {
+        let posizioni = (nodes ?? document.workflow.nodes).compactMap(\.position)
         guard !posizioni.isEmpty, viewportSize.width > 0 else {
             zoom = 1
             pan = .zero
@@ -304,7 +361,7 @@ struct WorkflowDetailView: View {
         let scalaX = (viewportSize.width - margine * 2) / max(1, maxX - minX)
         let scalaY = (viewportSize.height - margine * 2) / max(1, maxY - minY)
         guard scalaX > 0, scalaY > 0 else { return }
-        let nuovoZoom = min(1.4, max(0.3, min(scalaX, scalaY)))
+        let nuovoZoom = min(1, max(0.3, min(scalaX, scalaY)))
 
         zoom = nuovoZoom
         pan = CGSize(

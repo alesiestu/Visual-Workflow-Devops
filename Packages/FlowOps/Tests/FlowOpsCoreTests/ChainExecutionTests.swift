@@ -163,6 +163,55 @@ struct ChainExecutionTests {
         #expect(report.lastOutput?["text"]?.stringValue == "niente")
     }
 
+    @Test("Un nodo può riprendere l'output di un altro per nome, anche non collegato")
+    func outputPerNome() async throws {
+        let workflow = Workflow(
+            name: "Output per nome",
+            nodes: [
+                WorkflowNode(
+                    id: "uso-disco",
+                    type: "shell",
+                    name: "Uso disco",
+                    parameters: ["script": .string("printf '42'")]
+                ),
+                WorkflowNode(
+                    id: "memoria",
+                    type: "shell",
+                    name: "Memoria",
+                    parameters: ["script": .string("printf '7'")]
+                ),
+                WorkflowNode(
+                    id: "riepilogo",
+                    type: "shell",
+                    name: "Riepilogo",
+                    parameters: [
+                        // "memoria" non è a monte di questo nodo: arriva per nome.
+                        "script": .string(
+                            "printf 'disco %s, memoria %s' \"$FLOW_OUT_USO_DISCO\" \"$FLOW_OUT_MEMORIA\""
+                        )
+                    ]
+                ),
+            ],
+            connections: [
+                Connection(from: "uso-disco", to: "riepilogo")
+            ]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.lastOutput?["text"]?.stringValue == "disco 42, memoria 7")
+    }
+
+    @Test("Il nome della variabile si ricava dall'id del nodo")
+    func nomeVariabile() {
+        #expect(ExecutionContext.outputVariableName(forNodeID: "raddoppia") == "FLOW_OUT_RADDOPPIA")
+        #expect(ExecutionContext.outputVariableName(forNodeID: "uso-disco") == "FLOW_OUT_USO_DISCO")
+        #expect(ExecutionContext.outputVariableName(forNodeID: "nodo.2") == "FLOW_OUT_NODO_2")
+        // Un id che comincia per cifra non farebbe un nome di variabile valido.
+        #expect(ExecutionContext.outputVariableName(forNodeID: "2fase") == "FLOW_OUT__2FASE")
+    }
+
     @Test("Uno script con shebang viene eseguito dal suo interprete")
     func shebangDecidesTheInterpreter() async throws {
         let workflow = Workflow(

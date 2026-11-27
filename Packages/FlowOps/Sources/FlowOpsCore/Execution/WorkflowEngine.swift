@@ -32,14 +32,6 @@ public struct WorkflowEngine: Sendable {
 
         onEvent(.runStarted(runID: runID, workflowName: workflow.name, timestamp: startedAt))
 
-        let context = ExecutionContext(
-            runID: runID,
-            workflowName: workflow.name,
-            environment: environment,
-            workingDirectory: workingDirectory,
-            emit: onEvent
-        )
-
         var outputs: [String: JSONValue] = [:]
         var toSkip: Set<String> = []
         var results: [NodeResult] = []
@@ -125,6 +117,17 @@ public struct WorkflowEngine: Sendable {
                 values: graph.incoming[node.id, default: []].compactMap { outputs[$0] }
             )
 
+            // Il contesto si rifà a ogni nodo: porta con sé gli output di
+            // quelli già eseguiti, così un nodo può riprenderli per nome.
+            let context = ExecutionContext(
+                runID: runID,
+                workflowName: workflow.name,
+                environment: environment,
+                workingDirectory: workingDirectory,
+                outputs: outputs,
+                emit: onEvent
+            )
+
             do {
                 let output = try await executor.execute(node: node, input: input, context: context)
                 outputs[node.id] = output
@@ -135,6 +138,7 @@ public struct WorkflowEngine: Sendable {
                         nodeName: node.name,
                         nodeType: node.type,
                         status: .success,
+                        inputText: input.text,
                         output: output,
                         message: nil,
                         startedAt: nodeStartedAt,
@@ -160,6 +164,7 @@ public struct WorkflowEngine: Sendable {
                         nodeName: node.name,
                         nodeType: node.type,
                         status: .cancelled,
+                        inputText: input.text,
                         output: nil,
                         message: "Esecuzione annullata.",
                         startedAt: nodeStartedAt,
@@ -185,6 +190,7 @@ public struct WorkflowEngine: Sendable {
                         nodeName: node.name,
                         nodeType: node.type,
                         status: .failure,
+                        inputText: input.text,
                         output: nil,
                         message: message,
                         startedAt: nodeStartedAt,

@@ -49,9 +49,7 @@ public struct NodeInput: Sendable {
     /// Convenzione del progetto: se l'output a monte è un oggetto con il campo `text`,
     /// quel campo è la forma "da pipe"; altrimenti si usa il valore nudo.
     public var text: String {
-        guard let primary else { return "" }
-        if let text = primary["text"] { return text.plainText }
-        return primary.plainText
+        primary?.pipeText ?? ""
     }
 }
 
@@ -63,6 +61,10 @@ public struct ExecutionContext: Sendable {
     public let environment: [String: String]
     /// Cartella di lavoro di default per i nodi che eseguono comandi.
     public let workingDirectory: String?
+    /// Output dei nodi già eseguiti in questa run, per id del nodo: è quello
+    /// che permette a un nodo di riprendere il risultato di un altro per nome,
+    /// anche se non è il suo nodo a monte.
+    public let outputs: [String: JSONValue]
 
     private let emit: @Sendable (ExecutionEvent) -> Void
 
@@ -71,17 +73,42 @@ public struct ExecutionContext: Sendable {
         workflowName: String,
         environment: [String: String] = [:],
         workingDirectory: String? = nil,
+        outputs: [String: JSONValue] = [:],
         emit: @escaping @Sendable (ExecutionEvent) -> Void = { _ in }
     ) {
         self.runID = runID
         self.workflowName = workflowName
         self.environment = environment
         self.workingDirectory = workingDirectory
+        self.outputs = outputs
         self.emit = emit
     }
 
     /// Manda una riga alla console.
     public func log(_ line: String, nodeID: String, stream: LogStream = .standardOutput) {
         emit(.nodeOutput(nodeID: nodeID, stream: stream, line: line, timestamp: Date()))
+    }
+
+    /// Nome della variabile d'ambiente che porta l'output di un nodo.
+    ///
+    /// L'id del nodo è il suo "tag": `uso-disco` diventa `FLOW_OUT_USO_DISCO`,
+    /// e qualsiasi nodo a valle può leggerlo senza esserci collegato.
+    public static func outputVariableName(forNodeID nodeID: String) -> String {
+        let ammessi = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        var nome = String(
+            nodeID.uppercased().map { ammessi.contains($0) ? $0 : "_" }
+        )
+        if nome.isEmpty { nome = "NODO" }
+        if let primo = nome.first, primo.isNumber { nome = "_" + nome }
+        return "FLOW_OUT_" + nome
+    }
+
+    /// Le variabili con gli output dei nodi già eseguiti in questa run.
+    public var outputVariables: [String: String] {
+        var risultato: [String: String] = [:]
+        for (nodeID, valore) in outputs {
+            risultato[Self.outputVariableName(forNodeID: nodeID)] = valore.pipeText
+        }
+        return risultato
     }
 }

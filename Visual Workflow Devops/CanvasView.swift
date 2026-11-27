@@ -20,7 +20,7 @@ struct CanvasView: View {
     static let cardSize = CGSize(width: 168, height: 64)
     private static let canvasSpace = "flowops.canvas"
 
-    @State private var panStart: CGSize = .zero
+    @State private var panStart: CGSize?
     @State private var zoomStart: CGFloat?
     @State private var dragging: (nodeID: String, grab: CGSize)?
     @State private var linking: (from: String, point: CGPoint)?
@@ -45,7 +45,6 @@ struct CanvasView: View {
                 )
 
             content
-                .scaleEffect(zoom, anchor: .topLeading)
                 .offset(pan)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -62,7 +61,7 @@ struct CanvasView: View {
             }
 
             if let linking, let from = node(linking.from) {
-                curve(from: outPoint(of: from), to: linking.point)
+                curve(from: scaled(outPoint(of: from)), to: scaled(linking.point))
                     .stroke(
                         Color.accentColor,
                         style: StrokeStyle(lineWidth: 2, dash: [5, 4])
@@ -71,6 +70,25 @@ struct CanvasView: View {
 
             ForEach(document.workflow.nodes, id: \.id) { node in
                 nodeCard(node)
+                Button {
+                    let origin = position(of: node)
+                    let x = origin.x + Self.cardSize.width + 80
+                    var y = origin.y
+                    while document.workflow.nodes.contains(where: {
+                        abs(position(of: $0).x - x) < Self.cardSize.width + 32 &&
+                        abs(position(of: $0).y - y) < Self.cardSize.height + 16
+                    }) { y += Self.cardSize.height + 32 }
+                    document.addNode(ofType: "shell", at: CanvasPoint(x: x, y: y), after: node)
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, Color.indigo)
+                        .font(.system(size: 19 * zoom))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Aggiungi script dopo " + node.name)
+                .help("Aggiungi uno script collegato")
+                .offset(x: (outPoint(of: node).x + 10) * zoom, y: (outPoint(of: node).y - 10) * zoom)
             }
         }
         .coordinateSpace(name: Self.canvasSpace)
@@ -81,24 +99,36 @@ struct CanvasView: View {
     private func nodeCard(_ node: WorkflowNode) -> some View {
         NodeCardView(
             node: node,
+            zoom: zoom,
             isSelected: document.selection == .node(node.id),
             state: showsRunState ? runner.state(of: node.id) : nil,
             isRunning: showsRunState && runner.runningNodeID == node.id,
             hasIncoming: document.workflow.connections.contains { $0.to == node.id },
             onUpdateLink: { location in
-                linking = (from: node.id, point: location)
+                linking = (from: node.id, point: CGPoint(x: location.x / zoom, y: location.y / zoom))
             },
             onEndLink: { location in
-                if let target = nodeID(at: location), target != node.id {
+                if let target = nodeID(at: CGPoint(x: location.x / zoom, y: location.y / zoom)), target != node.id {
                     document.connect(from: node.id, to: target)
                 }
                 linking = nil
             }
         )
-        .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .offset(x: position(of: node).x, y: position(of: node).y)
+        .frame(width: Self.cardSize.width * zoom, height: Self.cardSize.height * zoom)
+        .contentShape(Rectangle())
         .onTapGesture { document.selection = .node(node.id) }
-        .gesture(dragGesture(for: node))
+        .simultaneousGesture(dragGesture(for: node))
+        .contextMenu {
+            Button("Duplica", systemImage: "plus.square.on.square") {
+                document.duplicateNode(node.id)
+            }
+            Divider()
+            Button("Elimina", systemImage: "trash", role: .destructive) {
+                document.selection = .node(node.id)
+                document.deleteSelection()
+            }
+        }
+        .offset(x: position(of: node).x * zoom, y: position(of: node).y * zoom)
     }
 
     private func dragGesture(for node: WorkflowNode) -> some Gesture {
@@ -109,8 +139,8 @@ struct CanvasView: View {
                     dragging = (
                         node.id,
                         CGSize(
-                            width: value.startLocation.x - origin.x,
-                            height: value.startLocation.y - origin.y
+                            width: value.startLocation.x / zoom - origin.x,
+                            height: value.startLocation.y / zoom - origin.y
                         )
                     )
                     document.selection = .node(node.id)
@@ -119,8 +149,8 @@ struct CanvasView: View {
                 document.move(
                     nodeID: node.id,
                     to: CanvasPoint(
-                        x: value.location.x - grab.width,
-                        y: value.location.y - grab.height
+                        x: value.location.x / zoom - grab.width,
+                        y: value.location.y / zoom - grab.height
                     ),
                     save: false
                 )
@@ -138,7 +168,7 @@ struct CanvasView: View {
             guard let from = node(connection.from), let to = node(connection.to) else {
                 return Path()
             }
-            return curve(from: outPoint(of: from), to: inPoint(of: to))
+            return curve(from: scaled(outPoint(of: from)), to: scaled(inPoint(of: to)))
         }()
 
         let isSelected = document.selection == .connection(connection)
@@ -155,7 +185,7 @@ struct CanvasView: View {
     private func curve(from: CGPoint, to: CGPoint) -> Path {
         Path { path in
             path.move(to: from)
-            let distance = max(50, abs(to.x - from.x) * 0.5)
+            let distance = max(50 * zoom, abs(to.x - from.x) * 0.5)
             path.addCurve(
                 to: to,
                 control1: CGPoint(x: from.x + distance, y: from.y),
@@ -170,12 +200,14 @@ struct CanvasView: View {
         DragGesture()
             .onChanged { value in
                 vistaMossaDallUtente()
+                let start = panStart ?? pan
+                panStart = start
                 pan = CGSize(
-                    width: panStart.width + value.translation.width,
-                    height: panStart.height + value.translation.height
+                    width: start.width + value.translation.width,
+                    height: start.height + value.translation.height
                 )
             }
-            .onEnded { _ in panStart = pan }
+            .onEnded { _ in panStart = nil }
     }
 
     private var zoomGesture: some Gesture {
@@ -201,6 +233,10 @@ struct CanvasView: View {
             x: (location.x - pan.width) / zoom - Self.cardSize.width / 2,
             y: (location.y - pan.height) / zoom - Self.cardSize.height / 2
         )
+    }
+
+    private func scaled(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x * zoom, y: point.y * zoom)
     }
 
     private func position(of node: WorkflowNode) -> CGPoint {
@@ -233,6 +269,7 @@ struct CanvasView: View {
 
 struct NodeCardView: View {
     let node: WorkflowNode
+    let zoom: CGFloat
     let isSelected: Bool
     let state: NodeRunStatus?
     let isRunning: Bool
@@ -244,30 +281,30 @@ struct NodeCardView: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 10 * zoom)
                 .fill(.background)
                 .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
 
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 10 * zoom)
                 .strokeBorder(borderColor, lineWidth: isSelected || state != nil ? 2 : 1)
 
-            HStack(spacing: 9) {
+            HStack(spacing: 9 * zoom) {
                 ZStack {
                     Image(systemName: symbolName)
-                        .font(.system(size: 17))
-                        .foregroundStyle(isRunning ? .clear : .secondary)
+                        .font(.system(size: 17 * zoom))
+                        .foregroundStyle(isRunning ? Color.clear : (node.type == "shell" ? Color.indigo : Color.orange))
                     if isRunning {
                         ProgressView().controlSize(.small)
                     }
                 }
-                .frame(width: 22)
+                .frame(width: 22 * zoom)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 2 * zoom) {
                     Text(node.name)
-                        .font(.callout.weight(.medium))
+                        .font(.system(size: 13 * zoom, weight: .medium))
                         .lineLimit(1)
-                    Text(node.type)
-                        .font(.caption2.monospaced())
+                    Text(verbatim: node.parameters["script"]?.stringValue?.components(separatedBy: .newlines).first ?? "Avvio")
+                        .font(.system(size: 11 * zoom, design: .monospaced))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -279,14 +316,14 @@ struct NodeCardView: View {
                         .foregroundStyle(borderColor)
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 12 * zoom)
 
             // Porte: ingresso a sinistra, uscita a destra.
             HStack {
                 Circle()
                     .fill(hasIncoming ? Color.secondary : Color.secondary.opacity(0.35))
-                    .frame(width: 9, height: 9)
-                    .offset(x: -4)
+                    .frame(width: 9 * zoom, height: 9 * zoom)
+                    .offset(x: -4 * zoom)
                 Spacer()
                 outputPort
             }
@@ -297,9 +334,9 @@ struct NodeCardView: View {
     private var outputPort: some View {
         Circle()
             .fill(Color.accentColor)
-            .frame(width: 11, height: 11)
+            .frame(width: 11 * zoom, height: 11 * zoom)
             .overlay(Circle().strokeBorder(.background, lineWidth: 1.5))
-            .offset(x: 5)
+            .offset(x: 5 * zoom)
             .contentShape(.circle.inset(by: -8))
             .gesture(
                 DragGesture(minimumDistance: 1, coordinateSpace: .named(Self.canvasSpace))

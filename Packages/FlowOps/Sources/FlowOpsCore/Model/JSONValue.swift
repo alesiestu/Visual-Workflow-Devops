@@ -117,6 +117,15 @@ extension JSONValue {
         }
     }
 
+    /// Il testo con cui questo valore viaggia da un nodo all'altro.
+    ///
+    /// Convenzione del progetto: se l'output è un oggetto con il campo `text`,
+    /// quello è la forma "da pipe"; altrimenti si usa il valore nudo.
+    public var pipeText: String {
+        if let testo = self["text"] { return testo.plainText }
+        return plainText
+    }
+
     public func jsonString(prettyPrinted: Bool = false) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = prettyPrinted ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]

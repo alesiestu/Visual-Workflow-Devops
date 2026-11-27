@@ -63,6 +63,8 @@ public struct ShellExecutor: NodeExecutor {
 
         let inputText = input.text
         var environment = context.environment
+        // Gli output dei nodi già eseguiti, uno per variabile: FLOW_OUT_<TAG>.
+        environment.merge(context.outputVariables) { _, nuovo in nuovo }
         environment["FLOW_INPUT"] = inputText
         environment["FLOW_RUN_ID"] = context.runID.uuidString
         environment["FLOW_NODE_ID"] = node.id
