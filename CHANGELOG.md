@@ -1,5 +1,17 @@
 # Diario delle versioni
 
+## Non ancora rilasciato
+
+- **Più workflow insieme**: ogni workflow ha il suo runner, quindi avviarne
+  uno non blocca più gli altri; la barra laterale segna quelli in esecuzione.
+- **L'ambiente giusto per gli script**: i nodi ricevono il `PATH` della shell
+  di login invece di quello scarno di un'app lanciata dal Finder — senza, uno
+  script che in terminale funziona trovava il Python di sistema e falliva.
+  Si disattiva per singolo nodo con `useLoginPath: false`.
+- **Impostazioni → Esecuzione**: timeout predefinito per i nodi che non ne
+  impostano uno, e variabili d'ambiente valide per tutti i nodi
+  (`CHIAVE=valore`, una per riga, con `$PATH` che si espande).
+
 ## v0.1.0 — 27 novembre 2026
 
 Prima release utilizzabile: si costruisce un workflow sul canvas, lo si esegue e

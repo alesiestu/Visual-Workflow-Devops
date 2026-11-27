@@ -281,6 +281,92 @@ struct ChainExecutionTests {
         #expect(vuoto == .array([]))
     }
 
+    @Test("I nodi usano il PATH della shell di login, a meno di dirgli di no")
+    func pathDellaShellDiLogin() async throws {
+        func pathVisto(da parametri: [String: JSONValue]) async throws -> String? {
+            var parametriCompleti = parametri
+            parametriCompleti["script"] = .string("printf '%s' \"$PATH\"")
+            let workflow = Workflow(
+                name: "PATH",
+                nodes: [WorkflowNode(id: "path", type: "shell", name: "PATH", parameters: parametriCompleti)],
+                connections: []
+            )
+            let report = try await WorkflowEngine().run(workflow)
+            #expect(report.status == .success)
+            return report.lastOutput?["text"]?.stringValue
+        }
+
+        // Con useLoginPath disattivato resta il PATH del processo.
+        let pathDelProcesso = ProcessInfo.processInfo.environment["PATH"]
+        #expect(try await pathVisto(da: ["useLoginPath": .bool(false)]) == pathDelProcesso)
+
+        // Di default arriva quello della shell di login, se la shell risponde.
+        guard let pathDiLogin = await LoginShellEnvironment.shared.path() else { return }
+        #expect(try await pathVisto(da: [:]) == pathDiLogin)
+    }
+
+    @Test("Le variabili scritte nelle impostazioni arrivano agli script")
+    func variabiliDelleImpostazioni() async throws {
+        let dichiarate = EnvironmentFile.parse(
+            """
+            # ambiente di prova
+            export PROGETTO=pi-analytics
+            TOKEN = "abc 123"
+            PATH=/opt/mio/bin:$PATH
+            riga senza uguale
+            """
+        )
+
+        #expect(dichiarate["PROGETTO"] == "pi-analytics")
+        #expect(dichiarate["TOKEN"] == "abc 123")
+        #expect(dichiarate.count == 3)
+
+        let workflow = Workflow(
+            name: "Ambiente",
+            nodes: [
+                WorkflowNode(
+                    id: "mostra",
+                    type: "shell",
+                    name: "Mostra",
+                    parameters: [
+                        "script": .string("printf '%s|%s' \"$PROGETTO\" \"${PATH%%:*}\"")
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow, environment: dichiarate)
+
+        #expect(report.status == .success)
+        // La variabile arriva, e `$PATH` nel valore si è espanso invece di
+        // cancellare quello che c'era.
+        #expect(report.lastOutput?["text"]?.stringValue == "pi-analytics|/opt/mio/bin")
+    }
+
+    @Test("Il timeout predefinito della run vale per i nodi che non ne hanno uno")
+    func timeoutPredefinito() async throws {
+        let workflow = Workflow(
+            name: "Timeout predefinito",
+            nodes: [
+                WorkflowNode(
+                    id: "dorme",
+                    type: "shell",
+                    name: "Dorme",
+                    // Nessun timeoutSeconds: deve valere quello della run.
+                    parameters: ["script": .string("sleep 10")]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow, defaultTimeout: 0.4)
+
+        #expect(report.status == .failure)
+        #expect(report.result(for: "dorme")?.message?.contains("timeout di 0.4s") == true)
+        #expect(report.duration < 5)
+    }
+
     @Test("Il nome della variabile si ricava dall'id del nodo")
     func nomeVariabile() {
         #expect(ExecutionContext.outputVariableName(forNodeID: "raddoppia") == "FLOW_OUT_RADDOPPIA")

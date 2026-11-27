@@ -36,7 +36,8 @@ extension WorkflowEngine {
     public func start(
         _ workflow: Workflow,
         environment: [String: String] = [:],
-        workingDirectory: String? = nil
+        workingDirectory: String? = nil,
+        defaultTimeout: TimeInterval = 60
     ) -> RunSession {
         let (stream, continuation) = AsyncStream<RunUpdate>.makeStream()
 
@@ -46,6 +47,7 @@ extension WorkflowEngine {
                     workflow,
                     environment: environment,
                     workingDirectory: workingDirectory,
+                    defaultTimeout: defaultTimeout,
                     onEvent: { continuation.yield(.event($0)) }
                 )
                 continuation.yield(.finished(report))

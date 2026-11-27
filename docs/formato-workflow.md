@@ -105,8 +105,25 @@ direttamente: comanda l'interprete dichiarato nella prima riga, e il parametro
 | `workingDirectory` | stringa | cartella del file workflow | |
 | `environment` | oggetto stringa→stringa | `{}` | variabili aggiuntive |
 | `passInputAsStdin` | bool | `true` | |
-| `timeoutSeconds` | numero | `60` | `0` disattiva il timeout |
+| `timeoutSeconds` | numero | quello delle impostazioni (60) | `0` disattiva il timeout |
 | `allowNonZeroExit` | bool | `false` | se `true`, exit code ≠ 0 non fa fallire il nodo |
+| `useLoginPath` | bool | `true` | usa il `PATH` della shell di login invece di quello scarno di un'app |
+
+## L'ambiente in cui gira uno script
+
+Un'app lanciata dal Finder non eredita l'ambiente del terminale: `python3`
+diventerebbe quello di sistema e `brew`, `conda` o `~/.local/bin`
+sparirebbero. Per questo l'ambiente di ogni nodo si costruisce a strati, dal
+più generale al più specifico — l'ultimo che parla vince:
+
+1. l'ambiente del processo dell'app;
+2. il **`PATH` della shell di login**, letto una volta sola chiedendolo a
+   `$SHELL -lic` (si disattiva con `useLoginPath: false`);
+3. le **variabili delle impostazioni** (Impostazioni → Esecuzione), che
+   possono riprendere quelle di sistema: `PATH=/mio/bin:$PATH`;
+4. gli output degli altri nodi (`FLOW_OUT_…`) e le variabili del nodo
+   corrente (`FLOW_INPUT`, `FLOW_NODE_ID`, …);
+5. il parametro `environment` del nodo.
 
 Output:
 

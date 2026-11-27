@@ -112,6 +112,12 @@ Cosa fa oggi:
 - **agente che scrive lo script**: dal nodo si chiede a Pi, Claude Code o Codex
   di scrivere o correggere lo script, con la conversazione accanto all'editor;
   quale agente e quale modello si scelgono in Impostazioni;
+- **ambiente degli script**: i nodi ricevono il `PATH` della shell di login, non
+  quello scarno di un'app lanciata dal Finder — altrimenti `python3` sarebbe
+  quello di sistema e `brew` o `conda` non esisterebbero. In
+  **Impostazioni → Esecuzione** si dichiarano le variabili che valgono per
+  tutti i nodi (`CHIAVE=valore`, una per riga, con `$PATH` che si espande) e il
+  timeout predefinito per i nodi che non ne impostano uno proprio;
 - **stato della run sul canvas**: ogni card mostra se il nodo sta girando, è
   andato bene, è fallito, è stato saltato o annullato;
 - **output strutturato**: dopo una run l'inspector mostra il JSON del nodo —
@@ -119,7 +125,9 @@ Cosa fa oggi:
   riga — e accanto a ogni voce la variabile (`$FLOW_OUT_TAG_2`,
   `$FLOW_OUT_TAG_USO`) da copiare e usare nel nodo successivo;
 - **Run** (⌘R) e **Stop**: Stop interrompe la run, termina il processo figlio e
-  chiude comunque il report, marcando i nodi come annullati;
+  chiude comunque il report, marcando i nodi come annullati. Più workflow
+  possono girare insieme — ognuno ha il suo runner, i suoi log e il suo stato,
+  e la barra laterale segna quelli in esecuzione;
 - **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
   della run.
 

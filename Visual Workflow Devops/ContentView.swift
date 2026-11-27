@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @State private var library = WorkflowLibrary()
-    @State private var runner = WorkflowRunner()
+    @State private var runners = WorkflowRunners()
     @State private var selection: URL?
     @State private var isImporting = false
     @State private var daCestinare: WorkflowFile?
@@ -48,7 +48,7 @@ struct ContentView: View {
         } detail: {
             if let file = library.file(withID: selection) {
                 // .id lega il documento al file: cambiando workflow si riparte pulito.
-                WorkflowDetailView(file: file, runner: runner, library: library)
+                WorkflowDetailView(file: file, runner: runners.runner(for: file.id), library: library)
                     .id(file.id)
             } else {
                 ContentUnavailableView(
@@ -108,7 +108,12 @@ struct ContentView: View {
                     .foregroundStyle(.secondary)
             }
         } icon: {
-            Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+            // Mentre gira, la riga lo dice: più workflow possono girare insieme.
+            if runners.isRunning(file.id) {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
+            }
         }
         .tag(file.id)
         .contextMenu {

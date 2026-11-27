@@ -43,9 +43,12 @@ final class WorkflowRunner {
         lastRunWorkflowID = file.id
         isRunning = true
 
+        // Timeout e variabili dichiarati in Impostazioni → Esecuzione.
         let session = WorkflowEngine().start(
             file.workflow,
-            workingDirectory: file.workingDirectory.path
+            environment: ExecutionSettings.environment,
+            workingDirectory: file.workingDirectory.path,
+            defaultTimeout: ExecutionSettings.timeout
         )
         self.session = session
 

@@ -35,6 +35,9 @@ public struct ShellExecutor: NodeExecutor {
         public var timeoutSeconds: Double?
         /// Se vero, un exit code diverso da zero non fa fallire il nodo. Default `false`.
         public var allowNonZeroExit: Bool?
+        /// Usa il `PATH` della shell di login al posto di quello scarno che
+        /// eredita un'app lanciata dal Finder. Default `true`.
+        public var useLoginPath: Bool?
     }
 
     public var defaultParameters: [String: JSONValue] {
@@ -62,9 +65,30 @@ public struct ShellExecutor: NodeExecutor {
         }
 
         let inputText = input.text
-        var environment = context.environment
+
+        // L'ambiente si costruisce a strati, dal più generale al più
+        // specifico: PATH della shell di login, variabili dichiarate nelle
+        // impostazioni, output degli altri nodi, variabili del nodo.
+        var environment: [String: String] = [:]
         // Gli output dei nodi già eseguiti, uno per variabile: FLOW_OUT_<TAG>.
         environment.merge(context.outputVariables) { _, nuovo in nuovo }
+        // Il PATH di un'app lanciata dal Finder non è quello del terminale:
+        // senza questo, `python3` è quello di sistema e brew o conda spariscono.
+        if parameters.useLoginPath ?? true,
+           let loginPath = await LoginShellEnvironment.shared.path() {
+            environment["PATH"] = loginPath
+        }
+
+        // Le variabili della run (quelle delle impostazioni) possono riferirsi
+        // a quelle di sistema: `PATH=/mio/bin:$PATH` deve tenersi il resto.
+        if !context.environment.isEmpty {
+            var base = ProcessInfo.processInfo.environment
+            base.merge(environment) { _, nuovo in nuovo }
+            environment.merge(
+                EnvironmentFile.expand(context.environment, with: base)
+            ) { _, nuovo in nuovo }
+        }
+
         environment["FLOW_INPUT"] = inputText
         environment["FLOW_RUN_ID"] = context.runID.uuidString
         environment["FLOW_NODE_ID"] = node.id
@@ -73,7 +97,7 @@ public struct ShellExecutor: NodeExecutor {
             environment.merge(extra) { _, new in new }
         }
 
-        let timeout = parameters.timeoutSeconds ?? Self.defaultTimeout
+        let timeout = parameters.timeoutSeconds ?? context.defaultTimeout
 
         // Uno script che comincia con uno shebang è uno script a sé: lo si
         // scrive in un file eseguibile e lo lancia il suo interprete, non la

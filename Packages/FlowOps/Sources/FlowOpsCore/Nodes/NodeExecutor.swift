@@ -61,6 +61,8 @@ public struct ExecutionContext: Sendable {
     public let environment: [String: String]
     /// Cartella di lavoro di default per i nodi che eseguono comandi.
     public let workingDirectory: String?
+    /// Timeout per i nodi che non ne impostano uno proprio. `0` = nessun limite.
+    public let defaultTimeout: TimeInterval
     /// Output dei nodi già eseguiti in questa run, per id del nodo: è quello
     /// che permette a un nodo di riprendere il risultato di un altro per nome,
     /// anche se non è il suo nodo a monte.
@@ -73,6 +75,7 @@ public struct ExecutionContext: Sendable {
         workflowName: String,
         environment: [String: String] = [:],
         workingDirectory: String? = nil,
+        defaultTimeout: TimeInterval = 60,
         outputs: [String: JSONValue] = [:],
         emit: @escaping @Sendable (ExecutionEvent) -> Void = { _ in }
     ) {
@@ -80,6 +83,7 @@ public struct ExecutionContext: Sendable {
         self.workflowName = workflowName
         self.environment = environment
         self.workingDirectory = workingDirectory
+        self.defaultTimeout = defaultTimeout
         self.outputs = outputs
         self.emit = emit
     }

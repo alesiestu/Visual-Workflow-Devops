@@ -24,6 +24,7 @@ public struct WorkflowEngine: Sendable {
         _ workflow: Workflow,
         environment: [String: String] = [:],
         workingDirectory: String? = nil,
+        defaultTimeout: TimeInterval = 60,
         onEvent: @escaping @Sendable (ExecutionEvent) -> Void = { _ in }
     ) async throws -> ExecutionReport {
         let graph = try WorkflowGraph(workflow: workflow)
@@ -124,6 +125,7 @@ public struct WorkflowEngine: Sendable {
                 workflowName: workflow.name,
                 environment: environment,
                 workingDirectory: workingDirectory,
+                defaultTimeout: defaultTimeout,
                 outputs: outputs,
                 emit: onEvent
             )
