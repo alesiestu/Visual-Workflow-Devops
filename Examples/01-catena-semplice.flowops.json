@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "name": "Catena semplice",
+  "nodes": [
+    {
+      "id": "trigger",
+      "type": "trigger.manual",
+      "name": "Avvio manuale",
+      "position": { "x": 140, "y": 145 },
+      "parameters": {
+        "payload": "21"
+      }
+    },
+    {
+      "id": "raddoppia",
+      "type": "shell",
+      "name": "Raddoppia",
+      "position": { "x": 300, "y": 145 },
+      "parameters": {
+        "script": "awk '{ print $1 * 2 }'"
+      }
+    },
+    {
+      "id": "commenta",
+      "type": "shell",
+      "name": "Commenta il risultato",
+      "position": { "x": 460, "y": 145 },
+      "parameters": {
+        "script": "printf 'Il doppio del payload è %s\\n' \"$FLOW_INPUT\""
+      }
+    }
+  ],
+  "connections": [
+    { "from": "trigger", "to": "raddoppia" },
+    { "from": "raddoppia", "to": "commenta" }
+  ]
+}

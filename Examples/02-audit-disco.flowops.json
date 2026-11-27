@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "name": "Audit disco locale",
+  "nodes": [
+    {
+      "id": "trigger",
+      "type": "trigger.manual",
+      "name": "Avvio manuale",
+      "position": { "x": 140, "y": 145 },
+      "parameters": {}
+    },
+    {
+      "id": "uso-disco",
+      "type": "shell",
+      "name": "Uso del disco",
+      "position": { "x": 300, "y": 145 },
+      "parameters": {
+        "script": "df -h / | awk 'NR == 2 { print $5 }' | tr -d '%'",
+        "timeoutSeconds": 10
+      }
+    },
+    {
+      "id": "valuta-soglia",
+      "type": "shell",
+      "name": "Valuta soglia 80%",
+      "position": { "x": 460, "y": 145 },
+      "parameters": {
+        "script": "soglia=80\nuso=\"$FLOW_INPUT\"\nif [ \"$uso\" -gt \"$soglia\" ]; then\n  printf 'ATTENZIONE: disco root al %s%% (soglia %s%%)\\n' \"$uso\" \"$soglia\"\nelse\n  printf 'OK: disco root al %s%% (soglia %s%%)\\n' \"$uso\" \"$soglia\"\nfi"
+      }
+    }
+  ],
+  "connections": [
+    { "from": "trigger", "to": "uso-disco" },
+    { "from": "uso-disco", "to": "valuta-soglia" }
+  ]
+}

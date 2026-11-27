@@ -1,0 +1,216 @@
+import Foundation
+
+/// Descrizione di un processo da eseguire.
+public struct ShellInvocation: Sendable {
+    public var executable: String
+    public var arguments: [String]
+    public var workingDirectory: String?
+    public var environment: [String: String]
+    /// Se presente, viene scritto sullo stdin del processo e lo stdin viene poi chiuso.
+    public var standardInput: String?
+    /// Secondi dopo i quali il processo viene terminato. `nil` = nessun limite.
+    public var timeout: TimeInterval?
+    public var inheritParentEnvironment: Bool
+
+    public init(
+        executable: String,
+        arguments: [String],
+        workingDirectory: String? = nil,
+        environment: [String: String] = [:],
+        standardInput: String? = nil,
+        timeout: TimeInterval? = nil,
+        inheritParentEnvironment: Bool = true
+    ) {
+        self.executable = executable
+        self.arguments = arguments
+        self.workingDirectory = workingDirectory
+        self.environment = environment
+        self.standardInput = standardInput
+        self.timeout = timeout
+        self.inheritParentEnvironment = inheritParentEnvironment
+    }
+}
+
+public struct ShellResult: Sendable {
+    public var exitCode: Int32
+    public var standardOutput: String
+    public var standardError: String
+    public var didTimeout: Bool
+    public var duration: TimeInterval
+}
+
+/// Esegue processi figli con `Foundation.Process`, senza dipendenze esterne.
+///
+/// stdout e stderr vengono letti su due code separate: leggerli in sequenza
+/// farebbe andare in stallo i processi che scrivono molto su entrambi.
+public enum ShellRunner {
+    public static func run(_ invocation: ShellInvocation) async throws -> ShellResult {
+        let runner = ProcessRunner(invocation: invocation)
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            return try await withCheckedThrowingContinuation { continuation in
+                ProcessRunner.queue.async {
+                    do {
+                        continuation.resume(returning: try runner.runBlocking())
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        } onCancel: {
+            runner.cancel()
+        }
+    }
+}
+
+/// Incapsula un `Process` e il suo ciclo di vita bloccante su una coda dedicata.
+private final class ProcessRunner: @unchecked Sendable {
+    static let queue = DispatchQueue(
+        label: "it.flowops.shell",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+
+    private let invocation: ShellInvocation
+    private let process = Process()
+    private let lock = NSLock()
+    private var didTimeout = false
+    private var didCancel = false
+
+    init(invocation: ShellInvocation) {
+        self.invocation = invocation
+    }
+
+    func cancel() {
+        lock.lock()
+        didCancel = true
+        lock.unlock()
+        if process.isRunning {
+            process.terminate()
+        }
+    }
+
+    func runBlocking() throws -> ShellResult {
+        let startedAt = Date()
+
+        process.executableURL = URL(fileURLWithPath: invocation.executable)
+        process.arguments = invocation.arguments
+        if let workingDirectory = invocation.workingDirectory {
+            process.currentDirectoryURL = URL(fileURLWithPath: workingDirectory)
+        }
+        var environment = invocation.inheritParentEnvironment
+            ? ProcessInfo.processInfo.environment
+            : [:]
+        environment.merge(invocation.environment) { _, new in new }
+        process.environment = environment
+
+        let standardOutputPipe = Pipe()
+        let standardErrorPipe = Pipe()
+        let standardInputPipe = Pipe()
+        process.standardOutput = standardOutputPipe
+        process.standardError = standardErrorPipe
+        process.standardInput = standardInputPipe
+
+        do {
+            try process.run()
+        } catch {
+            throw FlowOpsError.processLaunchFailed(
+                executable: invocation.executable,
+                reason: error.localizedDescription
+            )
+        }
+
+        // Se la Task è stata annullata mentre partivamo, chiudi subito.
+        lock.lock()
+        let cancelledBeforeStart = didCancel
+        lock.unlock()
+        if cancelledBeforeStart, process.isRunning {
+            process.terminate()
+        }
+
+        // Watchdog del timeout.
+        var timer: DispatchSourceTimer?
+        if let timeout = invocation.timeout, timeout > 0 {
+            let source = DispatchSource.makeTimerSource(queue: ProcessRunner.queue)
+            source.schedule(deadline: .now() + timeout)
+            source.setEventHandler { [weak self] in
+                guard let self, self.process.isRunning else { return }
+                self.lock.lock()
+                self.didTimeout = true
+                self.lock.unlock()
+                self.process.terminate()
+            }
+            source.resume()
+            timer = source
+        }
+
+        // stdin: scritto su un'altra coda, poi chiuso.
+        let inputHandle = standardInputPipe.fileHandleForWriting
+        if let input = invocation.standardInput, !input.isEmpty {
+            ProcessRunner.queue.async {
+                try? inputHandle.write(contentsOf: Data(input.utf8))
+                try? inputHandle.close()
+            }
+        } else {
+            try? inputHandle.close()
+        }
+
+        // stdout e stderr letti in parallelo fino a EOF.
+        let standardOutputBox = DataBox()
+        let standardErrorBox = DataBox()
+        let group = DispatchGroup()
+        ProcessRunner.queue.async(group: group) {
+            standardOutputBox.value = standardOutputPipe.fileHandleForReading.readDataToEndOfFile()
+        }
+        ProcessRunner.queue.async(group: group) {
+            standardErrorBox.value = standardErrorPipe.fileHandleForReading.readDataToEndOfFile()
+        }
+
+        process.waitUntilExit()
+        group.wait()
+        timer?.cancel()
+
+        lock.lock()
+        let timedOut = didTimeout
+        let cancelled = didCancel
+        lock.unlock()
+
+        if cancelled, !timedOut {
+            throw CancellationError()
+        }
+
+        return ShellResult(
+            exitCode: process.terminationStatus,
+            standardOutput: String(decoding: standardOutputBox.value),
+            standardError: String(decoding: standardErrorBox.value),
+            didTimeout: timedOut,
+            duration: Date().timeIntervalSince(startedAt)
+        )
+    }
+}
+
+/// Buffer condiviso fra le code di lettura.
+private final class DataBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage = Data()
+
+    var value: Data {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+        set {
+            lock.lock()
+            storage = newValue
+            lock.unlock()
+        }
+    }
+}
+
+extension String {
+    /// Output di un processo: UTF-8, con sostituzione dei byte non validi invece di perdere tutto.
+    fileprivate init(decoding data: Data) {
+        self = String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
+    }
+}

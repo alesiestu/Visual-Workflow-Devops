@@ -1,0 +1,297 @@
+import Foundation
+import Testing
+
+@testable import FlowOpsCore
+
+@Suite("Esecuzione di una catena di script")
+struct ChainExecutionTests {
+
+    /// Il caso base del progetto: il risultato di uno script finisce nello script successivo.
+    @Test("Lo stdout del primo script arriva al secondo su stdin")
+    func chainViaStandardInput() async throws {
+        let workflow = Workflow(
+            name: "Catena semplice",
+            nodes: [
+                WorkflowNode(
+                    id: "trigger",
+                    type: "trigger.manual",
+                    name: "Avvio",
+                    parameters: ["payload": .string("21")]
+                ),
+                WorkflowNode(
+                    id: "raddoppia",
+                    type: "shell",
+                    name: "Raddoppia",
+                    parameters: ["script": .string("awk '{ print $1 * 2 }'")]
+                ),
+                WorkflowNode(
+                    id: "commenta",
+                    type: "shell",
+                    name: "Commenta",
+                    parameters: ["script": .string("printf 'risultato %s' \"$(cat)\"")]
+                ),
+            ],
+            connections: [
+                Connection(from: "trigger", to: "raddoppia"),
+                Connection(from: "raddoppia", to: "commenta"),
+            ]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.nodes.count == 3)
+        #expect(report.result(for: "raddoppia")?.output?["text"]?.stringValue == "42")
+        #expect(report.result(for: "raddoppia")?.output?["exitCode"]?.intValue == 0)
+        #expect(report.lastOutput?["text"]?.stringValue == "risultato 42")
+    }
+
+    @Test("L'input è disponibile anche nella variabile FLOW_INPUT")
+    func inputAsEnvironmentVariable() async throws {
+        let workflow = Workflow(
+            name: "Variabile d'ambiente",
+            nodes: [
+                WorkflowNode(
+                    id: "trigger",
+                    type: "trigger.manual",
+                    name: "Avvio",
+                    parameters: ["payload": .string("ciao")]
+                ),
+                WorkflowNode(
+                    id: "eco",
+                    type: "shell",
+                    name: "Eco",
+                    parameters: [
+                        "script": .string("printf '%s mondo' \"$FLOW_INPUT\""),
+                        // stdin disattivato di proposito: conta solo la variabile.
+                        "passInputAsStdin": .bool(false),
+                    ]
+                ),
+            ],
+            connections: [Connection(from: "trigger", to: "eco")]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.lastOutput?["text"]?.stringValue == "ciao mondo")
+    }
+
+    @Test("Le variabili passate alla run arrivano agli script")
+    func runEnvironmentIsForwarded() async throws {
+        let workflow = Workflow(
+            name: "Ambiente della run",
+            nodes: [
+                WorkflowNode(
+                    id: "eco",
+                    type: "shell",
+                    name: "Eco",
+                    parameters: ["script": .string("printf '%s' \"$AMBIENTE\"")]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow, environment: ["AMBIENTE": "staging"])
+
+        #expect(report.lastOutput?["text"]?.stringValue == "staging")
+    }
+
+    @Test("Un nodo che fallisce ferma il suo ramo e lascia correre gli altri")
+    func failureSkipsOnlyDownstream() async throws {
+        let workflow = Workflow(
+            name: "Fallimento",
+            nodes: [
+                WorkflowNode(id: "trigger", type: "trigger.manual", name: "Avvio"),
+                WorkflowNode(
+                    id: "fallisce",
+                    type: "shell",
+                    name: "Fallisce",
+                    parameters: ["script": .string("echo 'qualcosa non va' >&2; exit 3")]
+                ),
+                WorkflowNode(
+                    id: "aValle",
+                    type: "shell",
+                    name: "A valle",
+                    parameters: ["script": .string("echo 'non dovrei partire'")]
+                ),
+                WorkflowNode(
+                    id: "ramoIndipendente",
+                    type: "shell",
+                    name: "Ramo indipendente",
+                    parameters: ["script": .string("echo ok")]
+                ),
+            ],
+            connections: [
+                Connection(from: "trigger", to: "fallisce"),
+                Connection(from: "fallisce", to: "aValle"),
+                Connection(from: "trigger", to: "ramoIndipendente"),
+            ]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .failure)
+        #expect(report.result(for: "fallisce")?.status == .failure)
+        #expect(report.result(for: "fallisce")?.message?.contains("exit code 3") == true)
+        #expect(report.result(for: "aValle")?.status == .skipped)
+        #expect(report.result(for: "ramoIndipendente")?.status == .success)
+    }
+
+    @Test("Con allowNonZeroExit un exit code diverso da zero non è un errore")
+    func allowNonZeroExit() async throws {
+        let workflow = Workflow(
+            name: "Exit tollerato",
+            nodes: [
+                WorkflowNode(
+                    id: "grep",
+                    type: "shell",
+                    name: "Grep senza risultati",
+                    parameters: [
+                        "script": .string("printf 'niente'; exit 1"),
+                        "allowNonZeroExit": .bool(true),
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.lastOutput?["exitCode"]?.intValue == 1)
+        #expect(report.lastOutput?["text"]?.stringValue == "niente")
+    }
+
+    @Test("Uno script che non finisce viene chiuso dal timeout")
+    func timeout() async throws {
+        let workflow = Workflow(
+            name: "Timeout",
+            nodes: [
+                WorkflowNode(
+                    id: "dorme",
+                    type: "shell",
+                    name: "Dorme troppo",
+                    parameters: [
+                        "script": .string("sleep 10"),
+                        "timeoutSeconds": .double(0.4),
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .failure)
+        #expect(report.result(for: "dorme")?.status == .failure)
+        #expect(report.result(for: "dorme")?.message?.contains("timeout") == true)
+        #expect(report.duration < 5)
+    }
+
+    @Test("Un tipo di nodo non registrato fa fallire il nodo, non il motore")
+    func unknownNodeType() async throws {
+        let workflow = Workflow(
+            name: "Tipo sconosciuto",
+            nodes: [WorkflowNode(id: "misterioso", type: "quantum.flux", name: "Misterioso")],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .failure)
+        #expect(report.result(for: "misterioso")?.message?.contains("quantum.flux") == true)
+    }
+
+    @Test("Gli eventi raccontano la run nell'ordine giusto")
+    func eventStream() async throws {
+        let workflow = Workflow(
+            name: "Eventi",
+            nodes: [
+                WorkflowNode(
+                    id: "due-righe",
+                    type: "shell",
+                    name: "Due righe",
+                    parameters: ["script": .string("echo prima; echo seconda")]
+                )
+            ],
+            connections: []
+        )
+
+        let collector = EventCollector()
+        _ = try await WorkflowEngine().run(workflow) { collector.append($0) }
+
+        // runStarted, nodeStarted, due righe di output, nodeFinished, runFinished.
+        let events = collector.events
+        #expect(events.count == 6)
+
+        guard case .runStarted(_, let name, _) = events.first else {
+            Issue.record("Il primo evento deve essere runStarted")
+            return
+        }
+        #expect(name == "Eventi")
+
+        let righe = events.compactMap { event -> String? in
+            if case .nodeOutput(_, _, let line, _) = event { return line }
+            return nil
+        }
+        #expect(righe == ["prima", "seconda"])
+
+        guard case .runFinished(_, let status, _, _) = events.last else {
+            Issue.record("L'ultimo evento deve essere runFinished")
+            return
+        }
+        #expect(status == .success)
+    }
+
+    @Test("Annullare la Task interrompe la run")
+    func cancellation() async throws {
+        let workflow = Workflow(
+            name: "Annullamento",
+            nodes: [
+                WorkflowNode(
+                    id: "dorme",
+                    type: "shell",
+                    name: "Dorme",
+                    parameters: ["script": .string("sleep 10"), "timeoutSeconds": .double(0)]
+                ),
+                WorkflowNode(
+                    id: "dopo",
+                    type: "shell",
+                    name: "Dopo",
+                    parameters: ["script": .string("echo ok")]
+                ),
+            ],
+            connections: [Connection(from: "dorme", to: "dopo")]
+        )
+
+        let task = Task { try await WorkflowEngine().run(workflow) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+
+        let report = try await task.value
+
+        #expect(report.status == .cancelled)
+        #expect(report.result(for: "dorme")?.status == .cancelled)
+        #expect(report.result(for: "dopo")?.status == .cancelled)
+        #expect(report.duration < 5)
+    }
+}
+
+/// Raccoglie gli eventi emessi durante una run (il callback arriva da code diverse).
+private final class EventCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [ExecutionEvent] = []
+
+    func append(_ event: ExecutionEvent) {
+        lock.lock()
+        storage.append(event)
+        lock.unlock()
+    }
+
+    var events: [ExecutionEvent] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+}
