@@ -129,11 +129,17 @@ public struct ShellExecutor: NodeExecutor {
             )
         }
 
+        // Oltre al testo, ogni nodo consegna un JSON: quello stampato dallo
+        // script, o quello costruito dalle sue righe.
+        let (json, origine) = StructuredOutput.from(standardOutput: result.standardOutput)
+
         return .object([
             "text": .string(result.standardOutput.trimmingCharacters(in: .whitespacesAndNewlines)),
             "stdout": .string(result.standardOutput),
             "stderr": .string(result.standardError),
             "exitCode": .int(Int(result.exitCode)),
+            "json": json,
+            "jsonSource": .string(origine.rawValue),
         ])
     }
 

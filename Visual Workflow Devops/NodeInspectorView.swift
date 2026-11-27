@@ -209,8 +209,85 @@ struct NodeInspectorView: View {
             if let message = result?.message {
                 Text(verbatim: message).foregroundStyle(.red).textSelection(.enabled)
             }
+            jsonSection(node, output: result?.output)
         }
         .padding(14)
+    }
+
+    /// Il JSON del nodo, voce per voce, con la variabile per riprenderla.
+    @ViewBuilder
+    private func jsonSection(_ node: WorkflowNode, output: JSONValue?) -> some View {
+        if let json = output?["json"] {
+            let base = ExecutionContext.outputVariableName(forNodeID: node.id)
+            let voci = vociJSON(json, base: base)
+            let daScript = output?["jsonSource"]?.stringValue == "script"
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("JSON del nodo").font(.caption.bold())
+                    Text(daScript ? "costruito dallo script" : "righe dell'output")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Copia") { copia(json.jsonString(prettyPrinted: true)) }
+                        .buttonStyle(.borderless)
+                        .font(.caption2)
+                }
+
+                if voci.isEmpty {
+                    Text("Nessuna voce.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(voci.prefix(12), id: \.variabile) { voce in
+                            Button {
+                                copia(voce.variabile)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    Text(voce.etichetta)
+                                        .frame(minWidth: 18, alignment: .trailing)
+                                        .foregroundStyle(.tertiary)
+                                    Text(voce.valore)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text(voce.variabile)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                .font(.caption2.monospaced())
+                            }
+                            .buttonStyle(.plain)
+                            .help("Copia \(voce.variabile)")
+                        }
+                        if voci.count > 12 {
+                            Text("… e altre \(voci.count - 12) voci")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func vociJSON(
+        _ json: JSONValue,
+        base: String
+    ) -> [(etichetta: String, valore: String, variabile: String)] {
+        switch json {
+        case .array(let elementi):
+            // Si conta da 1, come le righe di un file.
+            return elementi.enumerated().map { indice, elemento in
+                ("\(indice + 1)", elemento.pipeText, "$\(base)_\(indice + 1)")
+            }
+        case .object(let campi):
+            return campi.sorted { $0.key < $1.key }.map { chiave, valore in
+                (chiave, valore.pipeText, "$\(base)_\(StructuredOutput.nomeVariabile(da: chiave))")
+            }
+        default:
+            return []
+        }
     }
 
     private func resultField(_ title: String, text: String, empty: String) -> some View {

@@ -203,6 +203,84 @@ struct ChainExecutionTests {
         #expect(report.lastOutput?["text"]?.stringValue == "disco 42, memoria 7")
     }
 
+    @Test("Senza JSON dello script, l'output diventa un JSON di righe")
+    func jsonDalleRighe() async throws {
+        let workflow = Workflow(
+            name: "Righe",
+            nodes: [
+                WorkflowNode(
+                    id: "elenco",
+                    type: "shell",
+                    name: "Elenco",
+                    parameters: ["script": .string("printf 'alfa\\nbeta\\ngamma\\n'")]
+                ),
+                WorkflowNode(
+                    id: "seconda",
+                    type: "shell",
+                    name: "Prende la seconda riga",
+                    parameters: [
+                        "script": .string("printf '%s (di %s)' \"$FLOW_OUT_ELENCO_2\" \"$FLOW_OUT_ELENCO_COUNT\"")
+                    ]
+                ),
+            ],
+            connections: [Connection(from: "elenco", to: "seconda")]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        let elenco = try #require(report.result(for: "elenco")?.output)
+        #expect(elenco["jsonSource"]?.stringValue == "righe")
+        #expect(elenco["json"] == .array([.string("alfa"), .string("beta"), .string("gamma")]))
+        // Le righe si contano da 1, come in un file.
+        #expect(report.lastOutput?["text"]?.stringValue == "beta (di 3)")
+    }
+
+    @Test("Se lo script stampa un JSON, i suoi campi si chiamano per nome")
+    func jsonDalloScript() async throws {
+        let workflow = Workflow(
+            name: "JSON dello script",
+            nodes: [
+                WorkflowNode(
+                    id: "disco",
+                    type: "shell",
+                    name: "Disco",
+                    parameters: [
+                        "script": .string(#"printf '{"uso": 42, "punto": "/", "ok": true}'"#)
+                    ]
+                ),
+                WorkflowNode(
+                    id: "valuta",
+                    type: "shell",
+                    name: "Valuta",
+                    parameters: [
+                        "script": .string("printf '%s al %s%%' \"$FLOW_OUT_DISCO_PUNTO\" \"$FLOW_OUT_DISCO_USO\"")
+                    ]
+                ),
+            ],
+            connections: [Connection(from: "disco", to: "valuta")]
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        let disco = try #require(report.result(for: "disco")?.output)
+        #expect(disco["jsonSource"]?.stringValue == "script")
+        #expect(disco["json"]?["uso"]?.intValue == 42)
+        #expect(report.lastOutput?["text"]?.stringValue == "/ al 42%")
+    }
+
+    @Test("Un numero da solo resta una riga, non diventa JSON")
+    func scalareNonStrutturato() {
+        let (valore, origine) = StructuredOutput.from(standardOutput: "42")
+        #expect(origine == .righe)
+        #expect(valore == .array([.string("42")]))
+
+        let (vuoto, origineVuoto) = StructuredOutput.from(standardOutput: "   \n ")
+        #expect(origineVuoto == .righe)
+        #expect(vuoto == .array([]))
+    }
+
     @Test("Il nome della variabile si ricava dall'id del nodo")
     func nomeVariabile() {
         #expect(ExecutionContext.outputVariableName(forNodeID: "raddoppia") == "FLOW_OUT_RADDOPPIA")

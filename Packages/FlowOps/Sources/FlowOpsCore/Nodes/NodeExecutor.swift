@@ -104,10 +104,19 @@ public struct ExecutionContext: Sendable {
     }
 
     /// Le variabili con gli output dei nodi già eseguiti in questa run.
+    ///
+    /// Per ogni nodo: il testo in `FLOW_OUT_<TAG>`, e il suo JSON aperto in
+    /// `FLOW_OUT_<TAG>_1`, `_2`, … (o `_<CAMPO>`) più `_JSON` e `_COUNT`.
     public var outputVariables: [String: String] {
         var risultato: [String: String] = [:]
         for (nodeID, valore) in outputs {
-            risultato[Self.outputVariableName(forNodeID: nodeID)] = valore.pipeText
+            let base = Self.outputVariableName(forNodeID: nodeID)
+            risultato[base] = valore.pipeText
+            if let json = valore["json"] {
+                risultato.merge(StructuredOutput.variables(base: base, json: json)) { _, nuovo in
+                    nuovo
+                }
+            }
         }
         return risultato
     }

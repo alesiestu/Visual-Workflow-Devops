@@ -115,9 +115,44 @@ Output:
   "text": "stdout senza spazi ai bordi",
   "stdout": "stdout completo",
   "stderr": "stderr completo",
-  "exitCode": 0
+  "exitCode": 0,
+  "json": ["prima riga", "seconda riga"],
+  "jsonSource": "righe"
 }
 ```
+
+Il campo `json` c'è sempre: se lo script stampa un JSON (oggetto o array) quello
+diventa il risultato strutturato e `jsonSource` vale `script`; altrimenti il
+motore costruisce un array con le righe dell'output e `jsonSource` vale `righe`.
+Un valore solo (`42`, `ciao`) resta una riga, non diventa JSON.
+
+## Riprendere l'output di un altro nodo
+
+Ogni nodo è identificato dal suo **tag** (l'`id`), e il suo risultato arriva a
+tutti i nodi eseguiti dopo di lui — anche a quelli non collegati — in variabili
+d'ambiente:
+
+| Variabile | Contenuto |
+| --- | --- |
+| `FLOW_OUT_<TAG>` | il testo dell'output |
+| `FLOW_OUT_<TAG>_JSON` | il JSON compatto, per `jq` o python |
+| `FLOW_OUT_<TAG>_COUNT` | quante righe (o quanti campi) |
+| `FLOW_OUT_<TAG>_1`, `_2`, … | le righe, contate **da 1** |
+| `FLOW_OUT_<TAG>_<CAMPO>` | i campi, se il JSON è un oggetto |
+
+Il tag diventa maiuscolo e i caratteri non alfanumerici diventano `_`:
+`uso-disco` → `FLOW_OUT_USO_DISCO`.
+
+```bash
+# il nodo "elenco" ha stampato tre righe
+printf 'ho scelto: %s (su %s)' "$FLOW_OUT_ELENCO_2" "$FLOW_OUT_ELENCO_COUNT"
+
+# il nodo "disco" ha stampato {"uso": 42, "punto": "/"}
+printf '%s al %s%%' "$FLOW_OUT_DISCO_PUNTO" "$FLOW_OUT_DISCO_USO"
+```
+
+Le variabili per voce si fermano alle prime 100, per non riempire l'ambiente
+dei processi figli con output lunghissimi; `_JSON` resta completo.
 
 Un exit code diverso da zero fa fallire il nodo (a meno di `allowNonZeroExit`) e
 i nodi a valle vengono saltati. Superato il timeout il processo riceve `SIGTERM`

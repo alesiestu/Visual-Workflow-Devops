@@ -24,9 +24,17 @@ public struct ManualTriggerExecutor: NodeExecutor {
         if !payload.isNull {
             context.log("payload: \(payload.plainText)", nodeID: node.id)
         }
+        // Anche il trigger consegna un JSON: il payload se ha già una sua
+        // struttura, altrimenti le righe del testo.
+        let json = payload.isStructured
+            ? payload
+            : StructuredOutput.from(standardOutput: payload.plainText).value
+
         return .object([
             "text": .string(payload.plainText),
             "payload": payload,
+            "json": json,
+            "jsonSource": .string(payload.isStructured ? "script" : "righe"),
             "runID": .string(context.runID.uuidString),
         ])
     }

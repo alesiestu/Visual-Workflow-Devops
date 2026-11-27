@@ -68,6 +68,10 @@ Cosa fa oggi:
   terminale lo eseguirebbe invece di aprirlo;
 - **stato della run sul canvas**: ogni card mostra se il nodo sta girando, è
   andato bene, è fallito, è stato saltato o annullato;
+- **output strutturato**: dopo una run l'inspector mostra il JSON del nodo —
+  quello stampato dallo script, o quello costruito dal motore con una voce per
+  riga — e accanto a ogni voce la variabile (`$FLOW_OUT_TAG_2`,
+  `$FLOW_OUT_TAG_USO`) da copiare e usare nel nodo successivo;
 - **Run** (⌘R) e **Stop**: Stop interrompe la run, termina il processo figlio e
   chiude comunque il report, marcando i nodi come annullati;
 - **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
@@ -133,8 +137,9 @@ Regole di esecuzione, volutamente poche:
 - annullare la `Task` termina il processo in corso e chiude la run come
   `cancelled` (è ciò su cui si appoggerà il pulsante Stop).
 
-Il passaggio dati fra script e le convenzioni (`FLOW_INPUT`, campo `text`) sono
-in [docs/formato-workflow.md](docs/formato-workflow.md).
+Il passaggio dati fra script — `FLOW_INPUT`, il campo `text`, il JSON di ogni
+nodo e le variabili `FLOW_OUT_<TAG>_…` con cui si riprende una riga o un campo
+del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.md).
 
 ## Roadmap a blocchi
 
