@@ -49,8 +49,16 @@ Cosa fa oggi:
   all'altro per collegarli (i collegamenti che creerebbero un ciclo vengono
   rifiutati), click su una connessione per selezionarla;
 - **inspector**: nome e parametri del nodo selezionato — per lo `shell`: script,
-  shell, cartella di lavoro, timeout, input su stdin, tolleranza dell'exit code
-  — più Duplica ed Elimina. Eliminare un nodo rimuove anche le sue connessioni;
+  interprete, cartella di lavoro, timeout, input su stdin, tolleranza dell'exit
+  code — più Duplica ed Elimina. Eliminare un nodo rimuove anche le sue
+  connessioni;
+- **editor degli script**: non un campo per comandi ma un editor di codice
+  (`NSTextView`) — monospace, nessuna sostituzione tipografica (le virgolette
+  restano dritte, altrimenti lo script non parte), Tab che indenta, annulla e
+  barra di ricerca. Il pannello laterale gli lascia tutto lo spazio che avanza, e
+  il pulsante accanto a "Script" lo apre in una finestra grande. Un menu propone
+  gli interpreti usati più spesso, e se lo script comincia con uno shebang la
+  prima riga comanda: il campo interprete sparisce;
 - **stato della run sul canvas**: ogni card mostra se il nodo sta girando, è
   andato bene, è fallito, è stato saltato o annullato;
 - **Run** (⌘R) e **Stop**: Stop interrompe la run, termina il processo figlio e
@@ -177,5 +185,9 @@ in [docs/formato-workflow.md](docs/formato-workflow.md).
   script scaricato.
 - La console mostra l'output di un nodo quando il nodo finisce, non riga per
   riga mentre gira: lo streaming in tempo reale è il blocco 6.
-- Nell'editor non c'è ancora l'annulla (⌘Z): ogni modifica va subito sul file.
-  La rete di sicurezza, per ora, è git.
+- Sul canvas non c'è ancora l'annulla (⌘Z): ogni modifica va subito sul file.
+  La rete di sicurezza, per ora, è git. Dentro l'editor degli script ⌘Z
+  funziona.
+- L'editor degli script non ha numeri di riga: un righello `NSRulerView` è
+  stato provato e tolto, perché con i righelli attivi quella text view smette
+  di disegnare il testo. Torneranno disegnati a mano.

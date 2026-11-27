@@ -163,6 +163,72 @@ struct ChainExecutionTests {
         #expect(report.lastOutput?["text"]?.stringValue == "niente")
     }
 
+    @Test("Uno script con shebang viene eseguito dal suo interprete")
+    func shebangDecidesTheInterpreter() async throws {
+        let workflow = Workflow(
+            name: "Shebang",
+            nodes: [
+                WorkflowNode(
+                    id: "bash",
+                    type: "shell",
+                    name: "Script bash",
+                    parameters: [
+                        // La shell del nodo resta zsh: deve vincere lo shebang.
+                        "script": .string(
+                            """
+                            #!/bin/bash
+                            if [ -n "$BASH_VERSION" ]; then
+                              echo "sono bash"
+                            else
+                              echo "non sono bash"
+                            fi
+                            """
+                        ),
+                        "shell": .string("/bin/zsh"),
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.lastOutput?["text"]?.stringValue == "sono bash")
+    }
+
+    @Test("Uno script multilinea senza shebang gira nella shell del nodo")
+    func multilineScriptInNodeShell() async throws {
+        let workflow = Workflow(
+            name: "Script multilinea",
+            nodes: [
+                WorkflowNode(
+                    id: "conta",
+                    type: "shell",
+                    name: "Conta le righe",
+                    parameters: [
+                        "script": .string(
+                            """
+                            # commento iniziale
+                            totale=0
+                            for numero in 1 2 3 4; do
+                              totale=$((totale + numero))
+                            done
+                            printf 'somma: %s' "$totale"
+                            """
+                        )
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let report = try await WorkflowEngine().run(workflow)
+
+        #expect(report.status == .success)
+        #expect(report.lastOutput?["text"]?.stringValue == "somma: 10")
+    }
+
     @Test("Uno script che non finisce viene chiuso dal timeout")
     func timeout() async throws {
         let workflow = Workflow(

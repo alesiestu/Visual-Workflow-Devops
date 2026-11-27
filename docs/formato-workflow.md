@@ -93,6 +93,11 @@ può partire con un valore.
 
 Esegue uno script locale con `<shell> -c <script>`.
 
+Se lo script comincia con uno **shebang** (`#!/bin/bash`, `#!/usr/bin/env python3`,
+…), viene invece scritto in un file temporaneo eseguibile e lanciato
+direttamente: comanda l'interprete dichiarato nella prima riga, e il parametro
+`shell` viene ignorato. Il file temporaneo vive quanto il nodo.
+
 | Parametro | Tipo | Default | Note |
 | --- | --- | --- | --- |
 | `script` | stringa | — | **obbligatorio** |

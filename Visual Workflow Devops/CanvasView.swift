@@ -13,6 +13,9 @@ struct CanvasView: View {
 
     @Binding var pan: CGSize
     @Binding var zoom: CGFloat
+    /// Avvisa che la vista l'ha mossa l'utente: da lì in poi non si
+    /// reinquadra più da sola.
+    var vistaMossaDallUtente: () -> Void = {}
 
     static let cardSize = CGSize(width: 168, height: 64)
     private static let canvasSpace = "flowops.canvas"
@@ -166,6 +169,7 @@ struct CanvasView: View {
     private var panGesture: some Gesture {
         DragGesture()
             .onChanged { value in
+                vistaMossaDallUtente()
                 pan = CGSize(
                     width: panStart.width + value.translation.width,
                     height: panStart.height + value.translation.height
@@ -177,6 +181,7 @@ struct CanvasView: View {
     private var zoomGesture: some Gesture {
         MagnifyGesture()
             .onChanged { value in
+                vistaMossaDallUtente()
                 let base = zoomStart ?? zoom
                 if zoomStart == nil { zoomStart = zoom }
                 zoom = min(2.5, max(0.3, base * value.magnification))

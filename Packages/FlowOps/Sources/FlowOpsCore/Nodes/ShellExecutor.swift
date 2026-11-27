@@ -72,14 +72,39 @@ public struct ShellExecutor: NodeExecutor {
         }
 
         let timeout = parameters.timeoutSeconds ?? Self.defaultTimeout
-        let invocation = ShellInvocation(
-            executable: parameters.shell ?? Self.defaultShell,
-            arguments: ["-c", parameters.script],
-            workingDirectory: parameters.workingDirectory ?? context.workingDirectory,
-            environment: environment,
-            standardInput: (parameters.passInputAsStdin ?? true) ? inputText : nil,
-            timeout: timeout > 0 ? timeout : nil
-        )
+
+        // Uno script che comincia con uno shebang è uno script a sé: lo si
+        // scrive in un file eseguibile e lo lancia il suo interprete, non la
+        // shell del nodo. Così `#!/usr/bin/env python3` fa quello che dice.
+        var temporaryScript: URL?
+        defer {
+            if let temporaryScript {
+                try? FileManager.default.removeItem(at: temporaryScript)
+            }
+        }
+
+        let invocation: ShellInvocation
+        if Self.hasShebang(parameters.script) {
+            let url = try Self.writeTemporaryScript(parameters.script, nodeID: node.id)
+            temporaryScript = url
+            invocation = ShellInvocation(
+                executable: url.path,
+                arguments: [],
+                workingDirectory: parameters.workingDirectory ?? context.workingDirectory,
+                environment: environment,
+                standardInput: (parameters.passInputAsStdin ?? true) ? inputText : nil,
+                timeout: timeout > 0 ? timeout : nil
+            )
+        } else {
+            invocation = ShellInvocation(
+                executable: parameters.shell ?? Self.defaultShell,
+                arguments: ["-c", parameters.script],
+                workingDirectory: parameters.workingDirectory ?? context.workingDirectory,
+                environment: environment,
+                standardInput: (parameters.passInputAsStdin ?? true) ? inputText : nil,
+                timeout: timeout > 0 ? timeout : nil
+            )
+        }
 
         let result = try await ShellRunner.run(invocation)
 
@@ -108,6 +133,34 @@ public struct ShellExecutor: NodeExecutor {
             "stderr": .string(result.standardError),
             "exitCode": .int(Int(result.exitCode)),
         ])
+    }
+
+    /// Lo script dichiara il proprio interprete?
+    public static func hasShebang(_ script: String) -> Bool {
+        script.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#!")
+    }
+
+    /// Scrive lo script in un file eseguibile temporaneo.
+    private static func writeTemporaryScript(_ script: String, nodeID: String) throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("flowops-\(UUID().uuidString).script")
+        do {
+            // Lo shebang deve stare sulla prima riga: via gli spazi davanti.
+            let contenuto = script.hasPrefix("#!")
+                ? script
+                : String(script.drop(while: { $0.isWhitespace }))
+            try contenuto.write(to: url, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o700],
+                ofItemAtPath: url.path
+            )
+        } catch {
+            throw FlowOpsError.invalidParameters(
+                nodeID: nodeID,
+                reason: "non riesco a preparare lo script: \(error.localizedDescription)"
+            )
+        }
+        return url
     }
 
     /// Spezza l'output in righe per la console, scartando l'ultima riga vuota.

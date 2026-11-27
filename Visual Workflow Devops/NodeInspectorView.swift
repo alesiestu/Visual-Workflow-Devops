@@ -5,6 +5,21 @@ import SwiftUI
 struct NodeInspectorView: View {
     let document: WorkflowDocument
 
+    /// Nodo di cui è aperto l'editor a tutta finestra.
+    @State private var scriptAEditor: ScriptEditing?
+
+    struct ScriptEditing: Identifiable {
+        let id: String
+    }
+
+    /// Interpreti proposti dal menu rapido accanto al campo.
+    static let interpretiComuni = [
+        "/bin/zsh",
+        "/bin/bash",
+        "/bin/sh",
+        "/usr/bin/python3",
+    ]
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -31,8 +46,11 @@ struct NodeInspectorView: View {
                 )
             }
         }
-        .frame(minWidth: 240, idealWidth: 290, maxWidth: 380)
+        .frame(minWidth: 280, idealWidth: 360, maxWidth: 560)
         .background(.background)
+        .sheet(item: $scriptAEditor) { editing in
+            ScriptSheet(document: document, nodeID: editing.id)
+        }
     }
 
     private var header: some View {
@@ -74,115 +92,170 @@ struct NodeInspectorView: View {
     // MARK: - Nodo
 
     private func nodeForm(_ node: WorkflowNode) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                campo("Nome") {
-                    TextField("Nome", text: nameBinding(node))
-                        .textFieldStyle(.roundedBorder)
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Nome", text: nameBinding(node))
+                    .textFieldStyle(.roundedBorder)
+                    .font(.body.weight(.medium))
 
-                campo("Identificatore") {
+                HStack(spacing: 6) {
                     Text(node.id)
-                        .font(.callout.monospaced())
-                        .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                }
-
-                campo("Tipo") {
+                    Text("·")
                     Text(node.type)
-                        .font(.callout.monospaced())
-                        .foregroundStyle(.secondary)
-                }
-
-                Divider()
-
-                switch node.type {
-                case "shell":
-                    shellParameters(node)
-                case "trigger.manual":
-                    triggerParameters(node)
-                default:
-                    Text("I parametri di questo tipo di nodo si modificano a mano nel file.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Divider()
-
-                HStack {
-                    Button("Duplica", systemImage: "plus.square.on.square") {
-                        document.duplicateNode(node.id)
-                    }
                     Spacer()
-                    Button("Elimina", systemImage: "trash", role: .destructive) {
-                        document.deleteSelection()
-                    }
                 }
-                .buttonStyle(.bordered)
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
             }
+            .padding(14)
+
+            Divider()
+
+            switch node.type {
+            case "shell":
+                shellParameters(node)
+            case "trigger.manual":
+                triggerParameters(node)
+                Spacer()
+            default:
+                Text("I parametri di questo tipo di nodo si modificano a mano nel file.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(14)
+                Spacer()
+            }
+
+            Divider()
+
+            HStack {
+                Button("Duplica", systemImage: "plus.square.on.square") {
+                    document.duplicateNode(node.id)
+                }
+                Spacer()
+                Button("Elimina", systemImage: "trash", role: .destructive) {
+                    document.deleteSelection()
+                }
+            }
+            .buttonStyle(.bordered)
             .padding(14)
         }
     }
 
-    @ViewBuilder
+    // MARK: - Nodo shell
+
     private func shellParameters(_ node: WorkflowNode) -> some View {
-        campo("Script") {
-            TextEditor(text: parametroTesto(node, "script"))
-                .font(.caption.monospaced())
-                .frame(minHeight: 120)
-                .padding(4)
-                .background(.background.secondary, in: .rect(cornerRadius: 6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(.separator)
-                )
+        let script = parametroTesto(node, "script")
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                Text("Script")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(script.wrappedValue.split(separator: "\n", omittingEmptySubsequences: false).count) righe")
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                Button {
+                    scriptAEditor = ScriptEditing(id: node.id)
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(.borderless)
+                .help("Scrivi lo script in una finestra grande")
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+
+            ScriptEditorView(text: script)
+                .frame(minHeight: 150, maxHeight: .infinity)
+                .overlay(Rectangle().strokeBorder(.separator), alignment: .top)
+                .overlay(Rectangle().strokeBorder(.separator), alignment: .bottom)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if ShellExecutor.hasShebang(script.wrappedValue) {
+                        Label(
+                            "Lo script dichiara il proprio interprete nella prima riga: userà quello.",
+                            systemImage: "info.circle"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        campo("Interprete") {
+                            HStack(spacing: 4) {
+                                TextField(
+                                    ShellExecutor.defaultShell,
+                                    text: parametroTesto(node, "shell")
+                                )
+                                .textFieldStyle(.roundedBorder)
+
+                                Menu {
+                                    ForEach(Self.interpretiComuni, id: \.self) { interprete in
+                                        Button(interprete) {
+                                            document.updateNode(node.id) {
+                                                $0.parameters["shell"] = .string(interprete)
+                                            }
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.up.chevron.down")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .frame(width: 22)
+                                .help("Interpreti usati di frequente")
+                            }
+                        }
+                    }
+
+                    campo("Cartella di lavoro") {
+                        TextField(
+                            "cartella del file workflow",
+                            text: parametroTesto(node, "workingDirectory")
+                        )
+                        .textFieldStyle(.roundedBorder)
+                    }
+
+                    campo("Timeout (secondi, 0 = nessuno)") {
+                        TextField(
+                            "60",
+                            value: parametroNumero(node, "timeoutSeconds", default: ShellExecutor.defaultTimeout),
+                            format: .number
+                        )
+                        .textFieldStyle(.roundedBorder)
+                    }
+
+                    Toggle(
+                        "Passa l'input su stdin",
+                        isOn: parametroBooleano(node, "passInputAsStdin", default: true)
+                    )
+
+                    Toggle(
+                        "Tollera exit code diverso da zero",
+                        isOn: parametroBooleano(node, "allowNonZeroExit", default: false)
+                    )
+                }
+                .padding(14)
+            }
+            .frame(maxHeight: 230)
         }
-
-        campo("Shell") {
-            TextField(
-                ShellExecutor.defaultShell,
-                text: parametroTesto(node, "shell")
-            )
-            .textFieldStyle(.roundedBorder)
-        }
-
-        campo("Cartella di lavoro") {
-            TextField(
-                "cartella del file workflow",
-                text: parametroTesto(node, "workingDirectory")
-            )
-            .textFieldStyle(.roundedBorder)
-        }
-
-        campo("Timeout (secondi, 0 = nessuno)") {
-            TextField(
-                "60",
-                value: parametroNumero(node, "timeoutSeconds", default: ShellExecutor.defaultTimeout),
-                format: .number
-            )
-            .textFieldStyle(.roundedBorder)
-        }
-
-        Toggle(
-            "Passa l'input su stdin",
-            isOn: parametroBooleano(node, "passInputAsStdin", default: true)
-        )
-
-        Toggle(
-            "Tollera exit code diverso da zero",
-            isOn: parametroBooleano(node, "allowNonZeroExit", default: false)
-        )
     }
 
     @ViewBuilder
     private func triggerParameters(_ node: WorkflowNode) -> some View {
-        campo("Payload iniziale") {
-            TextField("vuoto", text: parametroTesto(node, "payload"))
-                .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 12) {
+            campo("Payload iniziale") {
+                TextField("vuoto", text: parametroTesto(node, "payload"))
+                    .textFieldStyle(.roundedBorder)
+            }
+            Text("Il payload diventa l'input del primo nodo collegato.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
-        Text("Il payload diventa l'input del primo nodo collegato.")
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        .padding(14)
     }
 
     // MARK: - Connessione
@@ -270,6 +343,79 @@ struct NodeInspectorView: View {
             get: { node.parameters[key]?.boolValue ?? valorePredefinito },
             set: { nuovo in
                 document.updateNode(node.id) { $0.parameters[key] = .bool(nuovo) }
+            }
+        )
+    }
+}
+
+// MARK: - Editor a tutta finestra
+
+/// Lo stesso script, in grande: per quando il pannello laterale sta stretto.
+struct ScriptSheet: View {
+    let document: WorkflowDocument
+    let nodeID: String
+
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(node?.name ?? nodeID)
+                        .font(.headline)
+                    Text(interprete)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Fine") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(14)
+
+            Divider()
+
+            ScriptEditorView(text: scriptBinding, fontSize: 13)
+
+            Divider()
+
+            HStack {
+                Text(
+                    "Le variabili del nodo sono FLOW_INPUT, FLOW_NODE_ID, FLOW_RUN_ID e FLOW_WORKFLOW. "
+                        + "Con uno shebang in prima riga lo script usa il proprio interprete."
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Spacer()
+            }
+            .padding(12)
+        }
+        // Dimensione esplicita: con i soli minimi lo sheet si stringe attorno
+        // alla text view, che non ha una dimensione propria da dichiarare.
+        .frame(width: 900, height: 640)
+        .onDisappear { document.save() }
+    }
+
+    private var node: WorkflowNode? {
+        document.workflow.nodes.first { $0.id == nodeID }
+    }
+
+    private var interprete: String {
+        guard let node else { return "" }
+        let script = node.parameters["script"]?.plainText ?? ""
+        if ShellExecutor.hasShebang(script) {
+            return String(script.split(separator: "\n").first ?? "")
+        }
+        return node.parameters["shell"]?.stringValue ?? ShellExecutor.defaultShell
+    }
+
+    private var scriptBinding: Binding<String> {
+        Binding(
+            get: { node?.parameters["script"]?.plainText ?? "" },
+            set: { nuovo in
+                document.editNode(nodeID) { $0.parameters["script"] = .string(nuovo) }
             }
         )
     }

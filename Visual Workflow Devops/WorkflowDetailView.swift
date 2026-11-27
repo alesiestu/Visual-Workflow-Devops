@@ -11,6 +11,9 @@ struct WorkflowDetailView: View {
     @State private var pan: CGSize = .zero
     @State private var zoom: CGFloat = 1
     @State private var viewportSize: CGSize = .zero
+    /// Finché è falso la vista si inquadra da sola sui nodi: aprire un workflow
+    /// e vedere il canvas vuoto perché i nodi stanno altrove non aiuta nessuno.
+    @State private var vistaMossaDallUtente = false
 
     init(file: WorkflowFile, runner: WorkflowRunner, library: WorkflowLibrary) {
         self.runner = runner
@@ -29,12 +32,19 @@ struct WorkflowDetailView: View {
                         runner: runner,
                         showsRunState: isMine,
                         pan: $pan,
-                        zoom: $zoom
+                        zoom: $zoom,
+                        vistaMossaDallUtente: { vistaMossaDallUtente = true }
                     )
                     .onGeometryChange(for: CGSize.self) { proxy in
                         proxy.size
                     } action: { nuova in
                         viewportSize = nuova
+                        // Finché la vista non l'hai mossa tu, resta inquadrata
+                        // sui nodi: anche durante il layout iniziale, che passa
+                        // per dimensioni intermedie, e quando ridimensioni.
+                        if !vistaMossaDallUtente {
+                            fitToContent()
+                        }
                     }
                 }
                 .frame(minWidth: 360)
@@ -83,16 +93,20 @@ struct WorkflowDetailView: View {
     private var zoomControls: some View {
         ControlGroup {
             Button {
+                vistaMossaDallUtente = true
                 zoom = max(0.3, zoom - 0.15)
             } label: {
                 Image(systemName: "minus.magnifyingglass")
             }
             Button {
+                vistaMossaDallUtente = true
                 zoom = min(2.5, zoom + 0.15)
             } label: {
                 Image(systemName: "plus.magnifyingglass")
             }
             Button {
+                // Torna a seguire i nodi, anche se poi ridimensioni la finestra.
+                vistaMossaDallUtente = false
                 fitToContent()
             } label: {
                 Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
@@ -289,6 +303,7 @@ struct WorkflowDetailView: View {
         let margine: CGFloat = 50
         let scalaX = (viewportSize.width - margine * 2) / max(1, maxX - minX)
         let scalaY = (viewportSize.height - margine * 2) / max(1, maxY - minY)
+        guard scalaX > 0, scalaY > 0 else { return }
         let nuovoZoom = min(1.4, max(0.3, min(scalaX, scalaY)))
 
         zoom = nuovoZoom
