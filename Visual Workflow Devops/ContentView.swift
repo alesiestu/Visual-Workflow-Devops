@@ -15,7 +15,9 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
         } detail: {
             if let file = library.file(withID: selection) {
-                WorkflowDetailView(file: file, runner: runner)
+                // .id lega il documento al file: cambiando workflow si riparte pulito.
+                WorkflowDetailView(file: file, runner: runner, library: library)
+                    .id(file.id)
             } else {
                 ContentUnavailableView(
                     "Nessun workflow selezionato",

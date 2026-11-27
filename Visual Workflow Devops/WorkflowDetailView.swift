@@ -1,75 +1,154 @@
 import FlowOpsCore
 import SwiftUI
 
-/// Il workflow selezionato: intestazione, nodi in ordine di esecuzione e console.
-///
-/// Nessun canvas: quello è il blocco 3. Qui conta poter premere Run e vedere
-/// cosa succede.
+/// Il workflow aperto: canvas a sinistra, inspector a destra, console sotto.
 struct WorkflowDetailView: View {
-    let file: WorkflowFile
-    /// Oggetto @Observable: la vista si aggiorna sulle proprietà che legge.
+    /// Oggetti @Observable: la vista si aggiorna sulle proprietà che legge.
     let runner: WorkflowRunner
+    let library: WorkflowLibrary
+
+    @State private var document: WorkflowDocument
+    @State private var pan: CGSize = .zero
+    @State private var zoom: CGFloat = 1
+    @State private var viewportSize: CGSize = .zero
+
+    init(file: WorkflowFile, runner: WorkflowRunner, library: WorkflowLibrary) {
+        self.runner = runner
+        self.library = library
+        _document = State(initialValue: WorkflowDocument(file: file))
+    }
 
     var body: some View {
         VSplitView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                Divider()
-                nodeList
+            HSplitView {
+                VStack(spacing: 0) {
+                    infoBar
+                    Divider()
+                    CanvasView(
+                        document: document,
+                        runner: runner,
+                        showsRunState: isMine,
+                        pan: $pan,
+                        zoom: $zoom
+                    )
+                    .onGeometryChange(for: CGSize.self) { proxy in
+                        proxy.size
+                    } action: { nuova in
+                        viewportSize = nuova
+                    }
+                }
+                .frame(minWidth: 360)
+
+                NodeInspectorView(document: document)
             }
-            .frame(minHeight: 180)
+            .frame(minHeight: 240)
 
             console
-                .frame(minHeight: 140)
+                .frame(minHeight: 130)
+        }
+        .onDeleteCommand { document.deleteSelection() }
+        .onAppear {
+            document.onSave = { file in library.replace(file) }
         }
         .toolbar {
+            ToolbarItemGroup {
+                addNodeMenu
+                zoomControls
+            }
             ToolbarItem(placement: .primaryAction) {
-                if runner.isRunning {
-                    Button(role: .destructive) {
-                        runner.stop()
-                    } label: {
-                        Label("Stop", systemImage: "stop.fill")
-                    }
-                    .help("Interrompe la run e termina il processo in corso")
-                } else {
-                    Button {
-                        runner.run(file)
-                    } label: {
-                        Label("Run", systemImage: "play.fill")
-                    }
-                    .disabled(graph == nil)
-                    .keyboardShortcut("r", modifiers: .command)
-                    .help("Esegue il workflow")
-                }
+                runButton
             }
         }
-        .navigationTitle(file.workflow.name)
-        .navigationSubtitle(file.url.lastPathComponent)
+        .navigationTitle(document.workflow.name)
+        .navigationSubtitle(document.url.lastPathComponent)
     }
 
-    // MARK: - Intestazione
+    // MARK: - Toolbar
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(file.workflow.name)
-                    .font(.title2.weight(.semibold))
-                Spacer()
-                statusChip
+    private var addNodeMenu: some View {
+        Menu {
+            ForEach(NodeRegistry.standard.allExecutors, id: \.typeIdentifier) { executor in
+                Button {
+                    document.addNode(ofType: executor.typeIdentifier, at: centerOfViewport())
+                } label: {
+                    Label(executor.displayName, systemImage: executor.symbolName)
+                }
             }
+        } label: {
+            Label("Aggiungi nodo", systemImage: "plus")
+        }
+        .help("Aggiunge un nodo al centro della vista")
+    }
 
+    private var zoomControls: some View {
+        ControlGroup {
+            Button {
+                zoom = max(0.3, zoom - 0.15)
+            } label: {
+                Image(systemName: "minus.magnifyingglass")
+            }
+            Button {
+                zoom = min(2.5, zoom + 0.15)
+            } label: {
+                Image(systemName: "plus.magnifyingglass")
+            }
+            Button {
+                fitToContent()
+            } label: {
+                Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+            }
+            .help("Inquadra tutti i nodi")
+        }
+    }
+
+    private var runButton: some View {
+        Group {
+            if runner.isRunning {
+                Button(role: .destructive) {
+                    runner.stop()
+                } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                }
+                .help("Interrompe la run e termina il processo in corso")
+            } else {
+                Button {
+                    // Le modifiche in sospeso vanno su disco prima di eseguire.
+                    document.save()
+                    runner.run(document.file)
+                } label: {
+                    Label("Run", systemImage: "play.fill")
+                }
+                .disabled(graph == nil)
+                .keyboardShortcut("r", modifiers: .command)
+                .help("Esegue il workflow")
+            }
+        }
+    }
+
+    // MARK: - Barra informativa
+
+    private var infoBar: some View {
+        HStack(spacing: 10) {
             if let graph {
+                Image(systemName: "arrow.triangle.branch")
+                    .foregroundStyle(.secondary)
                 Text(graph.executionOrder.joined(separator: "  →  "))
                     .font(.caption.monospaced())
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             } else if let graphError {
                 Label(graphError, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
+                    .font(.caption)
                     .foregroundStyle(.red)
+                    .lineLimit(2)
             }
+
+            Spacer(minLength: 12)
+            statusChip
         }
-        .padding(16)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     private var statusChip: some View {
@@ -94,88 +173,9 @@ struct WorkflowDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.callout.weight(.medium))
+        .font(.caption.weight(.medium))
         .labelStyle(.titleAndIcon)
-    }
-
-    // MARK: - Nodi
-
-    private var nodeList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(orderedNodes, id: \.id) { node in
-                    nodeRow(node)
-                    Divider()
-                }
-            }
-        }
-    }
-
-    private func nodeRow(_ node: WorkflowNode) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            stateIcon(for: node)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Image(systemName: symbolName(for: node.type))
-                        .foregroundStyle(.secondary)
-                    Text(node.name)
-                        .fontWeight(.medium)
-                    Text(node.type)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(.quaternary, in: .capsule)
-                }
-
-                if let script = node.parameters["script"]?.stringValue {
-                    Text(script.split(separator: "\n").first.map(String.init) ?? script)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                } else if let payload = node.parameters["payload"], !payload.isNull {
-                    Text("payload: \(payload.plainText)")
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-
-            Spacer(minLength: 8)
-
-            if isMine, let result = runner.report?.result(for: node.id) {
-                Text(String(format: "%.2fs", result.duration))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .contentShape(.rect)
-    }
-
-    @ViewBuilder
-    private func stateIcon(for node: WorkflowNode) -> some View {
-        if runner.runningNodeID == node.id {
-            ProgressView()
-                .controlSize(.small)
-        } else if isMine, let state = runner.state(of: node.id) {
-            switch state {
-            case .success:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            case .failure:
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-            case .skipped:
-                Image(systemName: "minus.circle").foregroundStyle(.secondary)
-            case .cancelled:
-                Image(systemName: "stop.circle").foregroundStyle(.orange)
-            }
-        } else {
-            Image(systemName: "circle").foregroundStyle(.tertiary)
-        }
+        .fixedSize()
     }
 
     // MARK: - Console
@@ -229,7 +229,7 @@ struct WorkflowDetailView: View {
                 }
             }
         }
-        .background(.background.secondary)
+        .background(.background)
     }
 
     private func logRow(_ line: WorkflowRunner.LogLine) -> some View {
@@ -260,11 +260,48 @@ struct WorkflowDetailView: View {
         }
     }
 
+    // MARK: - Vista
+
+    /// Centro del canvas visibile, in coordinate del workflow.
+    private func centerOfViewport() -> CanvasPoint {
+        let larghezza = viewportSize.width > 0 ? viewportSize.width : 600
+        let altezza = viewportSize.height > 0 ? viewportSize.height : 360
+        return CanvasPoint(
+            x: (-pan.width + larghezza / 2) / zoom - CanvasView.cardSize.width / 2,
+            y: (-pan.height + altezza / 2) / zoom - CanvasView.cardSize.height / 2
+        )
+    }
+
+    /// Inquadra tutti i nodi nella vista.
+    private func fitToContent() {
+        let posizioni = document.workflow.nodes.compactMap(\.position)
+        guard !posizioni.isEmpty, viewportSize.width > 0 else {
+            zoom = 1
+            pan = .zero
+            return
+        }
+
+        let minX = posizioni.map(\.x).min() ?? 0
+        let minY = posizioni.map(\.y).min() ?? 0
+        let maxX = (posizioni.map(\.x).max() ?? 0) + CanvasView.cardSize.width
+        let maxY = (posizioni.map(\.y).max() ?? 0) + CanvasView.cardSize.height
+
+        let margine: CGFloat = 50
+        let scalaX = (viewportSize.width - margine * 2) / max(1, maxX - minX)
+        let scalaY = (viewportSize.height - margine * 2) / max(1, maxY - minY)
+        let nuovoZoom = min(1.4, max(0.3, min(scalaX, scalaY)))
+
+        zoom = nuovoZoom
+        pan = CGSize(
+            width: -minX * nuovoZoom + (viewportSize.width - (maxX - minX) * nuovoZoom) / 2,
+            height: -minY * nuovoZoom + (viewportSize.height - (maxY - minY) * nuovoZoom) / 2
+        )
+    }
+
     // MARK: - Dati derivati
 
-    /// I log mostrati sono solo quelli dell'ultima run di questo workflow.
     private var isMine: Bool {
-        runner.lastRunWorkflowID == file.id
+        runner.lastRunWorkflowID == document.url
     }
 
     private var lines: [WorkflowRunner.LogLine] {
@@ -272,25 +309,15 @@ struct WorkflowDetailView: View {
     }
 
     private var graph: WorkflowGraph? {
-        try? WorkflowGraph(workflow: file.workflow)
+        try? WorkflowGraph(workflow: document.workflow)
     }
 
     private var graphError: String? {
         do {
-            _ = try WorkflowGraph(workflow: file.workflow)
+            _ = try WorkflowGraph(workflow: document.workflow)
             return nil
         } catch {
             return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
-    }
-
-    /// I nodi in ordine di esecuzione; se il grafo non è valido, nell'ordine del file.
-    private var orderedNodes: [WorkflowNode] {
-        guard let graph else { return file.workflow.nodes }
-        return graph.executionOrder.compactMap { graph.node($0) }
-    }
-
-    private func symbolName(for type: String) -> String {
-        NodeRegistry.standard.executor(for: type)?.symbolName ?? "questionmark.square.dashed"
     }
 }

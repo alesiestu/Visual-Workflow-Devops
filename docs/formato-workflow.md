@@ -43,7 +43,7 @@ percorso del file.
 | `nodes[].id` | **sì** | stringa stabile, usata da connessioni e log |
 | `nodes[].type` | **sì** | deve esistere nel `NodeRegistry` |
 | `nodes[].name` | no | default: l'id del nodo |
-| `nodes[].position` | no | solo per il canvas, il motore la ignora |
+| `nodes[].position` | no | solo per il canvas, il motore la ignora; se manca, l'editor la calcola dal grafo (una colonna per livello) e la salva |
 | `nodes[].parameters` | no | dipende dal tipo di nodo |
 | `connections[].from` / `.to` | **sì** | id di nodi esistenti |
 | `connections[].fromPort` | no | porta d'uscita; servirà ai nodi con più rami (Condition) |

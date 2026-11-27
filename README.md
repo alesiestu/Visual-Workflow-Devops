@@ -6,10 +6,10 @@ un motore di esecuzione per il lavoro quotidiano di sviluppo e sistemistica.
 
 ## Stato
 
-**Blocchi 1 e 2 completati**: il motore di esecuzione esiste, è testato e si
-guida da riga di comando; l'app macOS mostra i workflow, li esegue con Run, li
-interrompe con Stop e mostra i log nella console. Il canvas non c'è ancora: i
-nodi si vedono in elenco, nell'ordine di esecuzione.
+**Blocchi 1, 2 e 3 completati**: il motore di esecuzione esiste, è testato e si
+guida da riga di comando; l'app macOS mostra i workflow su un canvas dove i nodi
+si trascinano e si collegano, ne modifica i parametri nell'inspector, li esegue
+con Run, li interrompe con Stop e mostra i log nella console.
 
 ## Com'è organizzato il repo
 
@@ -43,12 +43,24 @@ Cosa fa oggi:
 - **sidebar** con i workflow trovati in
   `~/Library/Application Support/FlowOps/Workflows` e la libreria dei nodi
   disponibili; `Apri…` carica un `.flowops.json` da qualsiasi cartella;
-- **elenco dei nodi** nell'ordine di esecuzione, con stato per nodo (in corso,
-  ok, fallito, saltato, annullato) e durata;
+- **canvas**: nodi trascinabili, connessioni a curva, pan trascinando lo sfondo,
+  zoom con pinch o dai pulsanti, `Inquadra tutti i nodi`. Doppio click sullo
+  sfondo per un nuovo script, trascinamento dalla pallina d'uscita di un nodo
+  all'altro per collegarli (i collegamenti che creerebbero un ciclo vengono
+  rifiutati), click su una connessione per selezionarla;
+- **inspector**: nome e parametri del nodo selezionato — per lo `shell`: script,
+  shell, cartella di lavoro, timeout, input su stdin, tolleranza dell'exit code
+  — più Duplica ed Elimina. Eliminare un nodo rimuove anche le sue connessioni;
+- **stato della run sul canvas**: ogni card mostra se il nodo sta girando, è
+  andato bene, è fallito, è stato saltato o annullato;
 - **Run** (⌘R) e **Stop**: Stop interrompe la run, termina il processo figlio e
   chiude comunque il report, marcando i nodi come annullati;
 - **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
   della run.
+
+Ogni modifica finisce nel file `.flowops.json`: spostare un nodo lo salva al
+rilascio, scrivere nell'inspector poco dopo l'ultimo tasto premuto. Il file resta
+la verità, leggibile e versionabile.
 
 Al primo avvio, se la cartella è vuota, l'app ci scrive un workflow di partenza
 ("Primo flusso") che fa passare il risultato di uno script a un altro.
@@ -119,11 +131,22 @@ in [docs/formato-workflow.md](docs/formato-workflow.md).
   Package agganciato al progetto Xcode, sidebar dei workflow e libreria nodi,
   elenco dei nodi con stato, Run/Stop e console che consuma gli
   `ExecutionEvent` tramite `WorkflowEngine.start(…)`.
-- **Blocco 3 — canvas**
-  Nodi trascinabili, connessioni, inspector dei parametri a destra.
-  Da valutare prima di adottarla: la libreria SwiftFlow trovata su GitHub
-  (licenza, stabilità, prestazioni, quanto è personalizzabile) contro un canvas
-  scritto in casa.
+- **Blocco 3 — canvas** ✅
+  Nodi trascinabili, connessioni, inspector dei parametri, aggiunta ed
+  eliminazione, stato della run sulle card.
+
+  *Perché un canvas scritto in casa.* Le librerie candidate sono state
+  guardate prima di scrivere: `hlung/SwiftFlow` è una libreria di flowchart e
+  il suo README dice che su macOS non funziona; `1amageek/swift-flow` è vicino
+  per idea ma molto giovane; `AudioKit/Flow` (MIT) è il più maturo, ma disegna
+  i nodi con il suo `Patch` ed è pensato per il patching audio, quindi card con
+  icona, badge del tipo e stato della run andrebbero reinventate contro il suo
+  modello; `schwa/SwiftNodeEditor` (BSD-3) è materiale d'esempio.
+  Quello che serve qui — posizionare view, trascinarle, disegnare curve,
+  pan e zoom — sta in poche centinaia di righe di SwiftUI, e tenerlo in casa
+  evita di piegare il nostro modello a quello di una libreria sul pezzo
+  centrale dell'app. Se un giorno servisse reggere centinaia di nodi,
+  `AudioKit/Flow` è il piano B.
 - **Blocco 4 — persistenza**
   File `.flowops.json` come formato di verità (versionabile in git) e SwiftData
   per lo storico delle esecuzioni.
@@ -154,3 +177,5 @@ in [docs/formato-workflow.md](docs/formato-workflow.md).
   script scaricato.
 - La console mostra l'output di un nodo quando il nodo finisce, non riga per
   riga mentre gira: lo streaming in tempo reale è il blocco 6.
+- Nell'editor non c'è ancora l'annulla (⌘Z): ogni modifica va subito sul file.
+  La rete di sicurezza, per ora, è git.

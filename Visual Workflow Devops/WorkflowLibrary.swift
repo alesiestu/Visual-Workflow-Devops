@@ -98,6 +98,15 @@ final class WorkflowLibrary {
         }
     }
 
+    /// Aggiorna la copia in elenco dopo che l'editor ha salvato.
+    func replace(_ file: WorkflowFile) {
+        if let index = files.firstIndex(where: { $0.url == file.url }) {
+            files[index] = file
+        } else {
+            files.append(file)
+        }
+    }
+
     func file(withID id: URL?) -> WorkflowFile? {
         guard let id else { return nil }
         return files.first { $0.id == id }
