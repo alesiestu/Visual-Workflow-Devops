@@ -1,21 +1,37 @@
 # Diario delle versioni
 
-## Non ancora rilasciato
+## v0.2.0 — 27 novembre 2026
 
+Le cose che servivano per usarla davvero tutti i giorni: far girare più
+workflow insieme, dare agli script l'ambiente che hanno in terminale, e
+ricordarsi cosa è stato eseguito.
+
+### Esecuzione
+
+- **Più workflow insieme**: ogni workflow ha il suo runner, quindi avviarne
+  uno non blocca più gli altri; la barra laterale segna quelli in esecuzione.
 - **Storico delle esecuzioni**: ogni run finita resta su disco — quando è
   partita, quanto è durata, com'è andata e quanti nodi sono riusciti. Il
   pannello in basso ha due facce, Log e Storico, con il conteggio delle
   esecuzioni e un comando per svuotarlo. Un file per workflow, le ultime 200.
 
-- **Più workflow insieme**: ogni workflow ha il suo runner, quindi avviarne
-  uno non blocca più gli altri; la barra laterale segna quelli in esecuzione.
-- **L'ambiente giusto per gli script**: i nodi ricevono il `PATH` della shell
-  di login invece di quello scarno di un'app lanciata dal Finder — senza, uno
-  script che in terminale funziona trovava il Python di sistema e falliva.
-  Si disattiva per singolo nodo con `useLoginPath: false`.
+### Ambiente degli script
+
+- **Il `PATH` della shell di login** arriva ai nodi, invece di quello scarno
+  che eredita un'app lanciata dal Finder. Senza, uno script che in terminale
+  funziona trovava il Python di sistema e falliva. Si disattiva per singolo
+  nodo con `useLoginPath: false`.
 - **Impostazioni → Esecuzione**: timeout predefinito per i nodi che non ne
   impostano uno, e variabili d'ambiente valide per tutti i nodi
   (`CHIAVE=valore`, una per riga, con `$PATH` che si espande).
+
+### Progetto
+
+- Licenza **MIT** e guida ai contributi nel README: requisiti, installazione,
+  come aprire una issue o una pull request, e come aggiungere un tipo di nodo
+  senza toccare il motore.
+
+33 test del motore.
 
 ## v0.1.0 — 27 novembre 2026
 
