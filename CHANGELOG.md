@@ -23,10 +23,14 @@ si guardano i log, tutto in locale.
 
 ### App (macOS)
 
+- icona dell'app: due nodi collegati da una curva, come sul canvas
 - canvas con nodi trascinabili, connessioni a curva, pan e zoom, inquadratura
-  automatica finché non si muove la vista
+  automatica finché non si muove la vista, e un pulsante per aggiungere uno
+  script subito dopo un nodo esistente
+- sidebar organizzabile in sezioni, con il comando per centrare il nodo di
+  avvio del workflow
 - inspector dei parametri, tag del nodo rinominabile, duplica ed elimina
-  (anche dal menu col tasto destro)
+  (anche dal menu col tasto destro), esecuzione del workflow dal nodo
 - editor degli script vero: monospace, numeri di riga, nessuna sostituzione
   tipografica, Tab che indenta, finestra grande, e apertura nell'editor
   esterno del Mac con le modifiche che rientrano al salvataggio

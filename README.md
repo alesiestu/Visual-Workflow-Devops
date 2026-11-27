@@ -38,6 +38,20 @@ Si apre il progetto in Xcode e si preme Run, oppure da terminale:
 xcodebuild -project "Visual Workflow Devops.xcodeproj" -scheme "Visual Workflow Devops" -configuration Debug build
 ```
 
+Per installarla nella cartella Applicazioni, una build Release e una copia:
+
+```bash
+xcodebuild -project "Visual Workflow Devops.xcodeproj" -scheme "Visual Workflow Devops" -configuration Release -derivedDataPath build/release build
+```
+
+```bash
+ditto "build/release/Build/Products/Release/Visual Workflow Devops.app" "/Applications/Visual Workflow Devops.app"
+```
+
+L'app è firmata con il certificato di sviluppo: parte sul Mac che l'ha
+compilata. Per darla ad altri servirebbero un Developer ID e la
+notarizzazione.
+
 Cosa fa oggi:
 
 - **sidebar** con i workflow trovati in
