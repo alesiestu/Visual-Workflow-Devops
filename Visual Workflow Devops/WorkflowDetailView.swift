@@ -12,6 +12,8 @@ struct WorkflowDetailView: View {
     @State private var pan: CGSize = .zero
     @State private var zoom: CGFloat = 1
     @State private var viewportSize: CGSize = .zero
+    /// Cosa mostra il pannello in basso: i log dell'ultima run o lo storico.
+    @State private var pannelloInferiore = PannelloInferiore.log
     /// Finché è falso la vista si inquadra da sola sui nodi: aprire un workflow
     /// e vedere il canvas vuoto perché i nodi stanno altrove non aiuta nessuno.
     @State private var vistaMossaDallUtente = false
@@ -61,17 +63,48 @@ struct WorkflowDetailView: View {
             .frame(minHeight: 240)
             .layoutPriority(1)
 
-                if logExpanded { console.frame(minHeight: 80, idealHeight: 150) }
+                if logExpanded {
+                    Group {
+                        switch pannelloInferiore {
+                        case .log: console
+                        case .storico: storico
+                        }
+                    }
+                    .frame(minHeight: 80, idealHeight: 180)
+                }
             }
             Divider()
-            Button {
-                logExpanded.toggle()
-            } label: {
-                Label("Log di esecuzione", systemImage: logExpanded ? "chevron.down" : "chevron.up")
+            HStack(spacing: 10) {
+                Button {
+                    logExpanded.toggle()
+                } label: {
+                    Label(
+                        pannelloInferiore == .log ? "Log di esecuzione" : "Storico",
+                        systemImage: logExpanded ? "chevron.down" : "chevron.up"
+                    )
+                }
+                .buttonStyle(.borderless)
+
+                if logExpanded {
+                    Picker("", selection: $pannelloInferiore) {
+                        ForEach(PannelloInferiore.allCases, id: \.self) { voce in
+                            Text(voce.titolo).tag(voce)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 180)
+                }
+
+                Spacer()
+
+                if !runner.history.isEmpty {
+                    Text("\(runner.history.count) esecuzioni")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .buttonStyle(.borderless)
             .padding(8)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: document.workflow.nodes.count) { _, _ in
             if !vistaMossaDallUtente { fitToContent() }
@@ -79,6 +112,8 @@ struct WorkflowDetailView: View {
         .onDeleteCommand { document.deleteSelection() }
         .onAppear {
             document.onSave = { file in library.replace(file) }
+            // Le esecuzioni passate stanno su disco: si rileggono all'apertura.
+            runner.loadHistory(for: document.file)
         }
         .toolbar {
             ToolbarItemGroup {
@@ -231,6 +266,108 @@ struct WorkflowDetailView: View {
     }
 
     // MARK: - Console
+
+    // MARK: - Storico
+
+    private var storico: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Storico delle esecuzioni")
+                    .font(.callout.weight(.medium))
+                Spacer()
+                if let ultima = runner.history.first {
+                    Text("ultima \(ultima.startedAt, format: .dateTime.hour().minute())")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Svuota", systemImage: "trash") {
+                        runner.clearHistory(for: document.file)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            if runner.history.isEmpty {
+                VStack {
+                    Spacer()
+                    Text("Nessuna esecuzione ancora. Premi Run: da lì in poi resta qui quando, quanto e com'è andata.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(runner.history.enumerated()), id: \.element.id) { indice, riga in
+                            rigaStorico(riga, numero: runner.history.count - indice)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .background(.background)
+    }
+
+    private func rigaStorico(_ riga: RunRecord, numero: Int) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: simboloStorico(riga.status))
+                .foregroundStyle(coloreStorico(riga.status))
+                .frame(width: 16)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("#\(numero)")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.tertiary)
+                    Text(riga.startedAt, format: .dateTime.day().month().hour().minute().second())
+                        .font(.caption.monospacedDigit())
+                    Text("· \(riga.successi)/\(riga.nodes.count) nodi")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let errore = riga.nodes.first(where: { $0.status == .failure })?.message {
+                    Text(errore)
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                        .lineLimit(2)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            Text(String(format: "%.2fs", riga.duration))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+        .contentShape(.rect)
+    }
+
+    private func simboloStorico(_ stato: RunStatus) -> String {
+        switch stato {
+        case .success: "checkmark.circle.fill"
+        case .failure: "xmark.circle.fill"
+        case .cancelled: "stop.circle.fill"
+        }
+    }
+
+    private func coloreStorico(_ stato: RunStatus) -> Color {
+        switch stato {
+        case .success: .green
+        case .failure: .red
+        case .cancelled: .orange
+        }
+    }
 
     private var console: some View {
         VStack(spacing: 0) {
@@ -390,6 +527,20 @@ struct WorkflowDetailView: View {
             return nil
         } catch {
             return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        }
+    }
+}
+
+
+/// Le due facce del pannello in basso.
+enum PannelloInferiore: String, CaseIterable {
+    case log
+    case storico
+
+    var titolo: String {
+        switch self {
+        case .log: "Log"
+        case .storico: "Storico"
         }
     }
 }

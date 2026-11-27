@@ -2,6 +2,11 @@
 
 ## Non ancora rilasciato
 
+- **Storico delle esecuzioni**: ogni run finita resta su disco — quando è
+  partita, quanto è durata, com'è andata e quanti nodi sono riusciti. Il
+  pannello in basso ha due facce, Log e Storico, con il conteggio delle
+  esecuzioni e un comando per svuotarlo. Un file per workflow, le ultime 200.
+
 - **Più workflow insieme**: ogni workflow ha il suo runner, quindi avviarne
   uno non blocca più gli altri; la barra laterale segna quelli in esecuzione.
 - **L'ambiente giusto per gli script**: i nodi ricevono il `PATH` della shell

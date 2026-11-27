@@ -129,7 +129,11 @@ Cosa fa oggi:
   possono girare insieme — ognuno ha il suo runner, i suoi log e il suo stato,
   e la barra laterale segna quelli in esecuzione;
 - **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
-  della run.
+  della run;
+- **storico delle esecuzioni**: il pannello in basso ha due facce, Log e
+  Storico. Lo storico tiene le ultime 200 run di ogni workflow — quando sono
+  partite, quanto sono durate, com'è andata e quanti nodi sono riusciti — in un
+  file sotto `~/Library/Application Support/FlowOps/History`.
 
 Ogni modifica finisce nel file `.flowops.json`: spostare un nodo lo salva al
 rilascio, scrivere nell'inspector poco dopo l'ultimo tasto premuto. Il file resta
@@ -221,9 +225,11 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
   evita di piegare il nostro modello a quello di una libreria sul pezzo
   centrale dell'app. Se un giorno servisse reggere centinaia di nodi,
   `AudioKit/Flow` è il piano B.
-- **Blocco 4 — persistenza** (a metà)
+- **Blocco 4 — persistenza** ✅
   I file `.flowops.json` sono il formato di verità e l'editor ci scrive a ogni
-  modifica. Manca lo storico delle esecuzioni, che andrà in SwiftData.
+  modifica; lo storico delle esecuzioni sta accanto, un file JSON per workflow.
+  Niente SwiftData: per qualche centinaio di righe per workflow un file basta,
+  si legge a occhio e si cancella a mano.
 - **Blocco 5 — i nodi che servono davvero**
   SSH, HTTP, Condition, Loop, Data/trasformazione JSON.
 - **Blocco 6 — esecuzione seria**

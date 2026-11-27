@@ -33,6 +33,26 @@ final class WorkflowRunner {
     private(set) var report: ExecutionReport?
     /// Nome del workflow dell'ultima run, per non mostrare log di un altro workflow.
     private(set) var lastRunWorkflowID: URL?
+    /// Le esecuzioni passate di questo workflow, dalla più recente.
+    private(set) var history: [RunRecord] = []
+
+    /// Dove finisce lo storico: un file per workflow, accanto ai workflow.
+    static let historyStore = RunHistoryStore(
+        folder: WorkflowLibrary.defaultFolder
+            .deletingLastPathComponent()
+            .appendingPathComponent("History", isDirectory: true)
+    )
+
+    /// Rilegge lo storico dal disco: serve quando si apre un workflow.
+    func loadHistory(for file: WorkflowFile) {
+        history = Self.historyStore.records(forWorkflowAt: file.url)
+    }
+
+    /// Dimentica le esecuzioni passate di questo workflow.
+    func clearHistory(for file: WorkflowFile) {
+        try? Self.historyStore.clear(forWorkflowAt: file.url)
+        history = []
+    }
 
     private var session: RunSession?
 
@@ -89,6 +109,14 @@ final class WorkflowRunner {
             apply(event)
         case .finished(let report):
             self.report = report
+            // Una run finita è una riga di storico: quando, quanto, com'è andata.
+            if let url = lastRunWorkflowID,
+               let aggiornato = try? Self.historyStore.append(
+                   RunRecord(report: report),
+                   forWorkflowAt: url
+               ) {
+                history = aggiornato
+            }
             // Il report è la verità finale: allinea gli stati dei nodi.
             for result in report.nodes {
                 nodeStates[result.nodeID] = result.status
