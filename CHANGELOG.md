@@ -1,5 +1,15 @@
 # Diario delle versioni
 
+## Non ancora rilasciato
+
+- **Impostazioni più chiare** ([#1](https://github.com/alesiestu/Visual-Workflow-Devops/issues/1)):
+  cambiando il timeout compare un "Salvato" e una riga che dice il valore a
+  parole ("si fermano dopo 5 minuti"), così si vede subito che la modifica è
+  presa; con 0 un avviso spiega che non c'è limite e che il nodo bloccato va
+  fermato a mano. Il pannello usa il layout standard di macOS (sezioni con
+  titolo e spiegazione), c'è uno stepper accanto al campo e un comando per
+  rimettere il valore di partenza.
+
 ## v0.2.0 — 27 novembre 2026
 
 Le cose che servivano per usarla davvero tutti i giorni: far girare più

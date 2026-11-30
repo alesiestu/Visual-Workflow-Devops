@@ -75,8 +75,7 @@ struct AgentSettingsTab: View {
             }
             Button("Aggiorna disponibilità") { refresh = UUID() }
         }
-        .padding(20)
-        .frame(width: 480)
+        .formStyle(.grouped)
         .task(id: refresh) {
             guard let pi = ScriptAgent.pi.executable else { return }
             status = "Lettura dei modelli da Pi…"
@@ -110,7 +109,7 @@ struct AgentSettings: View {
             ExecutionSettingsTab()
                 .tabItem { Label("Esecuzione", systemImage: "play.square") }
         }
-        .frame(width: 560, height: 470)
+        .frame(width: 580, height: 520)
     }
 }
 
@@ -120,67 +119,114 @@ struct ExecutionSettingsTab: View {
     @AppStorage(ExecutionSettings.timeoutKey) private var timeout = ExecutionSettings.defaultTimeout
     @AppStorage(ExecutionSettings.environmentKey) private var environmentText = ""
 
+    /// Mostrano "Salvato" per un attimo dopo una modifica: con @AppStorage il
+    /// salvataggio è immediato, ma senza un segno non si vede.
+    @State private var timeoutSalvato = false
+    @State private var variabiliSalvate = false
+
     private var variabili: [String: String] {
         EnvironmentFile.parse(environmentText)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Timeout predefinito")
-                    .font(.callout.weight(.semibold))
-                HStack(spacing: 8) {
-                    TextField("60", value: $timeout, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 90)
-                    Text("secondi — 0 toglie il limite")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        Form {
+            Section {
+                LabeledContent("Timeout predefinito") {
+                    HStack(spacing: 6) {
+                        TextField("60", value: $timeout, format: .number)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 72)
+                        Stepper("", value: $timeout, in: 0...86_400, step: 10)
+                            .labelsHidden()
+                        Text("secondi")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Text("Vale per i nodi che non impostano un timeout proprio. Un nodo che lo imposta comanda lui.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(16)
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Variabili d'ambiente")
-                        .font(.callout.weight(.semibold))
-                    Spacer()
-                    Text(variabili.isEmpty ? "nessuna" : "\(variabili.count) riconosciute")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                LabeledContent("In pratica") {
+                    HStack(spacing: 8) {
+                        if timeout <= 0 {
+                            Label(
+                                "Nessun limite: un nodo che si blocca resta in esecuzione finché non premi Stop.",
+                                systemImage: "exclamationmark.triangle.fill"
+                            )
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        } else {
+                            Text(descrizioneTimeout)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        segnoSalvato(timeoutSalvato)
+                    }
                 }
-                Text("Una per riga, CHIAVE=valore. Arrivano a tutti i nodi, e possono riprendere quelle di sistema: PATH=/mio/bin:$PATH.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
 
-            ScriptEditorView(text: $environmentText, showsLineNumbers: false)
-                .frame(minHeight: 150)
-                .overlay(Rectangle().strokeBorder(.separator), alignment: .top)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Il PATH della shell di login arriva già da solo ai nodi: queste variabili si aggiungono a quello, e lo sostituiscono se ne dichiari uno.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !variabili.isEmpty {
-                    Text(variabili.keys.sorted().joined(separator: "  ·  "))
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(2)
+                if timeout != ExecutionSettings.defaultTimeout {
+                    Button("Rimetti 60 secondi") { timeout = ExecutionSettings.defaultTimeout }
                 }
+            } header: {
+                Text("Quanto può durare un nodo")
+            } footer: {
+                Text("Un nodo che imposta un timeout proprio comanda lui. Le modifiche valgono dalla prossima esecuzione.")
             }
-            .padding(16)
+
+            Section {
+                ScriptEditorView(text: $environmentText, showsLineNumbers: false)
+                    .frame(height: 150)
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+
+                LabeledContent("Riconosciute") {
+                    HStack(spacing: 8) {
+                        if variabili.isEmpty {
+                            Text("nessuna")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text(variabili.keys.sorted().joined(separator: "  ·  "))
+                                .font(.callout.monospaced())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        segnoSalvato(variabiliSalvate)
+                    }
+                }
+            } header: {
+                Text("Variabili per tutti i nodi")
+            } footer: {
+                Text("Una per riga, CHIAVE=valore. Possono riprendere quelle di sistema: PATH=/mio/bin:$PATH. Il PATH della shell di login arriva già da solo ai nodi: queste si aggiungono, e lo sostituiscono se ne dichiari uno.")
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: timeout) { _, _ in segnala($timeoutSalvato) }
+        .onChange(of: environmentText) { _, _ in segnala($variabiliSalvate) }
+    }
+
+    /// Il valore attivo detto a parole: è il riscontro che la modifica è presa.
+    private var descrizioneTimeout: String {
+        guard timeout > 0 else { return "Nessun limite di tempo." }
+
+        if timeout >= 60, timeout.truncatingRemainder(dividingBy: 60) == 0 {
+            let minuti = Int(timeout / 60)
+            return "I nodi senza timeout proprio si fermano dopo \(minuti) \(minuti == 1 ? "minuto" : "minuti")."
+        }
+        return "I nodi senza timeout proprio si fermano dopo \(Int(timeout)) secondi."
+    }
+
+    @ViewBuilder
+    private func segnoSalvato(_ attivo: Bool) -> some View {
+        Label("Salvato", systemImage: "checkmark.circle.fill")
+            .font(.caption)
+            .foregroundStyle(.green)
+            .opacity(attivo ? 1 : 0)
+            .animation(.easeInOut(duration: 0.2), value: attivo)
+    }
+
+    private func segnala(_ bandiera: Binding<Bool>) {
+        bandiera.wrappedValue = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            bandiera.wrappedValue = false
         }
     }
 }
