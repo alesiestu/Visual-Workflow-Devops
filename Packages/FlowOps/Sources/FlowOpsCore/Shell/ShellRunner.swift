@@ -11,6 +11,10 @@ public struct ShellInvocation: Sendable {
     /// Secondi dopo i quali il processo viene terminato. `nil` = nessun limite.
     public var timeout: TimeInterval?
     public var inheritParentEnvironment: Bool
+    /// Chiamata per ogni riga, mentre il processo la stampa: è quello che
+    /// permette di vedere un'esecuzione lunga mentre succede, invece di
+    /// aspettare la fine.
+    public var onLine: (@Sendable (LogStream, String) -> Void)?
 
     public init(
         executable: String,
@@ -19,7 +23,8 @@ public struct ShellInvocation: Sendable {
         environment: [String: String] = [:],
         standardInput: String? = nil,
         timeout: TimeInterval? = nil,
-        inheritParentEnvironment: Bool = true
+        inheritParentEnvironment: Bool = true,
+        onLine: (@Sendable (LogStream, String) -> Void)? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -28,6 +33,7 @@ public struct ShellInvocation: Sendable {
         self.standardInput = standardInput
         self.timeout = timeout
         self.inheritParentEnvironment = inheritParentEnvironment
+        self.onLine = onLine
     }
 }
 
@@ -156,14 +162,40 @@ private final class ProcessRunner: @unchecked Sendable {
         }
 
         // stdout e stderr letti in parallelo fino a EOF.
+        // Si legge a pezzi invece che fino a EOF: ogni riga completa parte
+        // subito verso chi guarda, e intanto si accumula tutto per il
+        // risultato finale.
         let standardOutputBox = DataBox()
         let standardErrorBox = DataBox()
         let group = DispatchGroup()
+        let onLine = invocation.onLine
+
+        func leggi(_ handle: FileHandle, in box: DataBox, stream: LogStream) {
+            var resto = Data()
+            while true {
+                let pezzo = handle.availableData
+                if pezzo.isEmpty { break }
+                box.append(pezzo)
+
+                guard let onLine else { continue }
+                resto.append(pezzo)
+                while let aCapo = resto.firstIndex(of: UInt8(ascii: "\n")) {
+                    let riga = resto[resto.startIndex..<aCapo]
+                    resto = resto[resto.index(after: aCapo)...]
+                    onLine(stream, String(decoding: Data(riga)))
+                }
+            }
+            // Ultima riga senza a capo in fondo.
+            if let onLine, !resto.isEmpty {
+                onLine(stream, String(decoding: Data(resto)))
+            }
+        }
+
         ProcessRunner.queue.async(group: group) {
-            standardOutputBox.value = standardOutputPipe.fileHandleForReading.readDataToEndOfFile()
+            leggi(standardOutputPipe.fileHandleForReading, in: standardOutputBox, stream: .standardOutput)
         }
         ProcessRunner.queue.async(group: group) {
-            standardErrorBox.value = standardErrorPipe.fileHandleForReading.readDataToEndOfFile()
+            leggi(standardErrorPipe.fileHandleForReading, in: standardErrorBox, stream: .standardError)
         }
 
         process.waitUntilExit()
@@ -193,6 +225,12 @@ private final class ProcessRunner: @unchecked Sendable {
 private final class DataBox: @unchecked Sendable {
     private let lock = NSLock()
     private var storage = Data()
+
+    func append(_ dati: Data) {
+        lock.lock()
+        storage.append(dati)
+        lock.unlock()
+    }
 
     var value: Data {
         get {

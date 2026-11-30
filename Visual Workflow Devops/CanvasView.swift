@@ -16,6 +16,8 @@ struct CanvasView: View {
     /// Avvisa che la vista l'ha mossa l'utente: da lì in poi non si
     /// reinquadra più da sola.
     var vistaMossaDallUtente: () -> Void = {}
+    /// Chiesto l'output di un nodo: lo apre chi ospita il canvas.
+    var mostraOutput: (String) -> Void = { _ in }
 
     static let cardSize = CGSize(width: 168, height: 64)
     private static let canvasSpace = "flowops.canvas"
@@ -104,6 +106,11 @@ struct CanvasView: View {
             state: showsRunState ? runner.state(of: node.id) : nil,
             isRunning: showsRunState && runner.runningNodeID == node.id,
             hasIncoming: document.workflow.connections.contains { $0.to == node.id },
+            haOutput: showsRunState
+                && (runner.runningNodeID == node.id
+                    || !runner.lines(for: node.id).isEmpty
+                    || runner.state(of: node.id) != nil),
+            mostraOutput: { mostraOutput(node.id) },
             onUpdateLink: { location in
                 linking = (from: node.id, point: CGPoint(x: location.x / zoom, y: location.y / zoom))
             },
@@ -274,6 +281,9 @@ struct NodeCardView: View {
     let state: NodeRunStatus?
     let isRunning: Bool
     let hasIncoming: Bool
+    /// C'è un output da guardare per questo nodo?
+    let haOutput: Bool
+    let mostraOutput: () -> Void
     let onUpdateLink: (CGPoint) -> Void
     let onEndLink: (CGPoint) -> Void
 
@@ -310,6 +320,18 @@ struct NodeCardView: View {
                 }
 
                 Spacer(minLength: 0)
+
+                // Il pulsante per guardare cosa ha stampato il nodo: c'è
+                // mentre gira e resta dopo, finché c'è qualcosa da leggere.
+                if haOutput {
+                    Button(action: mostraOutput) {
+                        Image(systemName: "text.viewfinder")
+                            .font(.system(size: 12 * zoom))
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Guarda l'output di questo nodo")
+                }
 
                 if let state, !isRunning {
                     Image(systemName: stateSymbol(state))

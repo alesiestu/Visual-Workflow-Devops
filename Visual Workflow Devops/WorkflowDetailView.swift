@@ -14,6 +14,8 @@ struct WorkflowDetailView: View {
     @State private var viewportSize: CGSize = .zero
     /// Cosa mostra il pannello in basso: i log dell'ultima run o lo storico.
     @State private var pannelloInferiore = PannelloInferiore.log
+    /// Nodo di cui si sta guardando l'output.
+    @State private var nodoOutput: NodoSelezionato?
     /// Finché è falso la vista si inquadra da sola sui nodi: aprire un workflow
     /// e vedere il canvas vuoto perché i nodi stanno altrove non aiuta nessuno.
     @State private var vistaMossaDallUtente = false
@@ -37,7 +39,8 @@ struct WorkflowDetailView: View {
                         showsRunState: isMine,
                         pan: $pan,
                         zoom: $zoom,
-                        vistaMossaDallUtente: { vistaMossaDallUtente = true }
+                        vistaMossaDallUtente: { vistaMossaDallUtente = true },
+                        mostraOutput: { nodoOutput = NodoSelezionato(id: $0) }
                     )
                     .onGeometryChange(for: CGSize.self) { proxy in
                         proxy.size
@@ -110,6 +113,13 @@ struct WorkflowDetailView: View {
             if !vistaMossaDallUtente { fitToContent() }
         }
         .onDeleteCommand { document.deleteSelection() }
+        .sheet(item: $nodoOutput) { nodo in
+            NodeOutputSheet(
+                nodeID: nodo.id,
+                nodeName: document.workflow.nodes.first { $0.id == nodo.id }?.name ?? nodo.id,
+                runner: runner
+            )
+        }
         .onAppear {
             document.onSave = { file in library.replace(file) }
             // Le esecuzioni passate stanno su disco: si rileggono all'apertura.
@@ -543,4 +553,10 @@ enum PannelloInferiore: String, CaseIterable {
         case .storico: "Storico"
         }
     }
+}
+
+
+/// Il nodo di cui è aperto l'output.
+struct NodoSelezionato: Identifiable {
+    let id: String
 }

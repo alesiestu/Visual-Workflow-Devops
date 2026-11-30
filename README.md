@@ -129,7 +129,12 @@ Cosa fa oggi:
   possono girare insieme — ognuno ha il suo runner, i suoi log e il suo stato,
   e la barra laterale segna quelli in esecuzione;
 - **console** con le righe di stdout e stderr, l'esito di ogni nodo e quello
-  della run;
+  della run, **mentre lo script gira**: le righe compaiono appena vengono
+  stampate, non alla fine del nodo;
+- **output di un nodo solo**: il pulsante sulla card apre una finestra con
+  quello che ha stampato quel nodo — orario per riga, stderr in rosso, filtro
+  "solo errori", esito e durata in alto, e il testo che scorre da sé mentre
+  l'esecuzione va avanti;
 - **storico delle esecuzioni**: il pannello in basso ha due facce, Log e
   Storico. Lo storico tiene le ultime 200 run di ogni workflow — quando sono
   partite, quanto sono durate, com'è andata e quanti nodi sono riusciti — in un
@@ -232,8 +237,9 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
   si legge a occhio e si cancella a mano.
 - **Blocco 5 — i nodi che servono davvero**
   SSH, HTTP, Condition, Loop, Data/trasformazione JSON.
-- **Blocco 6 — esecuzione seria**
-  Log in streaming riga per riga, storico, retry, Stop dall'interfaccia.
+- **Blocco 6 — esecuzione seria** (a metà)
+  Log in streaming riga per riga ✅, storico ✅, Stop dall'interfaccia ✅.
+  Manca il retry di un nodo fallito.
 - **Blocco 7 — credenziali e trigger**
   Keychain per le credenziali, notifiche macOS, trigger schedulati
   (LaunchAgent) e webhook.
@@ -304,8 +310,6 @@ nessuna, ed è un pregio da difendere.
 - Il nodo `shell` esegue script arbitrari con i permessi dell'utente: un
   workflow aperto da fuori va letto prima di premere Run, esattamente come uno
   script scaricato.
-- La console mostra l'output di un nodo quando il nodo finisce, non riga per
-  riga mentre gira: lo streaming in tempo reale è il blocco 6.
 - Sul canvas non c'è ancora l'annulla (⌘Z): ogni modifica va subito sul file.
   La rete di sicurezza, per ora, è git. Dentro l'editor degli script ⌘Z
   funziona.

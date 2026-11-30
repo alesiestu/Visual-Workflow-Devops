@@ -2,6 +2,11 @@
 
 ## Non ancora rilasciato
 
+- **Output dei nodi in tempo reale** ([#2](https://github.com/alesiestu/Visual-Workflow-Devops/issues/2)):
+  le righe compaiono mentre lo script le stampa, invece di arrivare tutte
+  insieme a nodo finito. Sulla card di ogni nodo c'è un pulsante che apre
+  l'output di quel nodo solo: orario per riga, stderr in rosso, filtro "solo
+  errori", esito e durata in alto, scorrimento automatico mentre arriva.
 - **Impostazioni più chiare** ([#1](https://github.com/alesiestu/Visual-Workflow-Devops/issues/1)):
   cambiando il timeout compare un "Salvato" e una riga che dice il valore a
   parole ("si fermano dopo 5 minuti"), così si vede subito che la modifica è

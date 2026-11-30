@@ -97,6 +97,11 @@ final class WorkflowRunner {
         report = nil
     }
 
+    /// Le righe stampate da un nodo solo.
+    func lines(for nodeID: String) -> [LogLine] {
+        lines.filter { $0.nodeID == nodeID }
+    }
+
     func state(of nodeID: String) -> NodeRunStatus? {
         nodeStates[nodeID]
     }

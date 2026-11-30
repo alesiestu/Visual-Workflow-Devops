@@ -64,6 +64,7 @@ public struct ShellExecutor: NodeExecutor {
             )
         }
 
+        let nodeID = node.id
         let inputText = input.text
 
         // L'ambiente si costruisce a strati, dal più generale al più
@@ -119,7 +120,10 @@ public struct ShellExecutor: NodeExecutor {
                 workingDirectory: parameters.workingDirectory ?? context.workingDirectory,
                 environment: environment,
                 standardInput: (parameters.passInputAsStdin ?? true) ? inputText : nil,
-                timeout: timeout > 0 ? timeout : nil
+                timeout: timeout > 0 ? timeout : nil,
+                onLine: { stream, riga in
+                    context.log(riga, nodeID: nodeID, stream: stream)
+                }
             )
         } else {
             invocation = ShellInvocation(
@@ -128,18 +132,14 @@ public struct ShellExecutor: NodeExecutor {
                 workingDirectory: parameters.workingDirectory ?? context.workingDirectory,
                 environment: environment,
                 standardInput: (parameters.passInputAsStdin ?? true) ? inputText : nil,
-                timeout: timeout > 0 ? timeout : nil
+                timeout: timeout > 0 ? timeout : nil,
+                onLine: { stream, riga in
+                    context.log(riga, nodeID: nodeID, stream: stream)
+                }
             )
         }
 
         let result = try await ShellRunner.run(invocation)
-
-        for line in Self.lines(of: result.standardOutput) {
-            context.log(line, nodeID: node.id, stream: .standardOutput)
-        }
-        for line in Self.lines(of: result.standardError) {
-            context.log(line, nodeID: node.id, stream: .standardError)
-        }
 
         if result.didTimeout {
             throw FlowOpsError.nodeTimedOut(nodeID: node.id, seconds: timeout)

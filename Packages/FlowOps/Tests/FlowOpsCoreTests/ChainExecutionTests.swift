@@ -367,6 +367,43 @@ struct ChainExecutionTests {
         #expect(report.duration < 5)
     }
 
+    @Test("Le righe arrivano mentre lo script gira, non alla fine")
+    func outputInTempoReale() async throws {
+        let workflow = Workflow(
+            name: "Tempo reale",
+            nodes: [
+                WorkflowNode(
+                    id: "lento",
+                    type: "shell",
+                    name: "Stampa e aspetta",
+                    parameters: [
+                        "script": .string("echo prima; sleep 1; echo dopo"),
+                        "timeoutSeconds": .double(20),
+                    ]
+                )
+            ],
+            connections: []
+        )
+
+        let collector = EventCollector()
+        let avvio = Date()
+        _ = try await WorkflowEngine().run(workflow) { evento in
+            if case .nodeOutput(_, _, let riga, _) = evento {
+                collector.appendLine(riga, at: Date().timeIntervalSince(avvio))
+            }
+        }
+
+        let righe = collector.righe
+        #expect(righe.map(\.testo) == ["prima", "dopo"])
+
+        // "prima" deve arrivare prima che lo script finisca: con l'output
+        // raccolto alla fine arriverebbero tutte insieme dopo il sleep.
+        let primaRiga = try #require(righe.first)
+        let secondaRiga = try #require(righe.last)
+        #expect(primaRiga.istante < 0.9)
+        #expect(secondaRiga.istante > primaRiga.istante + 0.5)
+    }
+
     @Test("Il nome della variabile si ricava dall'id del nodo")
     func nomeVariabile() {
         #expect(ExecutionContext.outputVariableName(forNodeID: "raddoppia") == "FLOW_OUT_RADDOPPIA")
@@ -623,5 +660,21 @@ private final class EventCollector: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storage
+    }
+
+    /// Righe con il momento in cui sono arrivate, per vedere se lo streaming
+    /// è davvero tale.
+    private var righeConIstante: [(testo: String, istante: TimeInterval)] = []
+
+    func appendLine(_ testo: String, at istante: TimeInterval) {
+        lock.lock()
+        righeConIstante.append((testo, istante))
+        lock.unlock()
+    }
+
+    var righe: [(testo: String, istante: TimeInterval)] {
+        lock.lock()
+        defer { lock.unlock() }
+        return righeConIstante
     }
 }
