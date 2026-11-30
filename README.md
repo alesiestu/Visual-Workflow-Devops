@@ -247,9 +247,14 @@ del nodo precedente — è in [docs/formato-workflow.md](docs/formato-workflow.m
   L'agente che scrive gli script c'è già (Pi, Claude Code, Codex, con modelli
   locali via LM Studio). Mancano il nodo AI Agent dentro il workflow e le
   integrazioni Semaphore/Ansible, Docker, GitHub.
-- **Blocco 9 — runner remoto** (eventuale)
-  Un runner Linux per i workflow che devono girare a Mac spento, con il Mac come
-  editor e centro di controllo.
+### Fuori ambito
+
+**Un runner remoto non è in programma.** Far girare i workflow su un server
+porterebbe dentro deploy, pianificazione lato server e raccolta dei risultati
+da remoto: un'altra cosa rispetto a un editor che esegue i tuoi script sul tuo
+Mac. FlowOps resta local-first. Il ragionamento per esteso, per chi volesse
+tornarci, è nella
+[issue #3](https://github.com/alesiestu/Visual-Workflow-Devops/issues/3).
 
 ## Contribuire
 
@@ -294,8 +299,8 @@ nessuna, ed è un pregio da difendere.
 
 ## Vincoli noti
 
-- Un workflow locale non gira a Mac spento: vale per i trigger schedulati del
-  blocco 7. Il blocco 9 è la risposta, se servirà.
+- Un workflow non gira a Mac spento: vale per i trigger schedulati del blocco 7.
+  È il prezzo di restare local-first, e si paga volentieri.
 - L'app chiede **macOS 27.2**, molto recente: è il target con cui è nata, non
   una scelta ragionata. Abbassarlo è un contributo utile — serve verificare le
   API usate nelle viste (`onGeometryChange`, `MagnifyGesture`, i materiali di
