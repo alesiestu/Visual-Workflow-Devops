@@ -1,6 +1,9 @@
 # Diario delle versioni
 
-## Non ancora rilasciato
+## v0.3.0 — 30 novembre 2026
+
+Vedere cosa sta succedendo: l'output degli script mentre esce, e impostazioni
+che dicono quello che fanno. Entrambe nate da una segnalazione.
 
 - **Output dei nodi in tempo reale** ([#2](https://github.com/alesiestu/Visual-Workflow-Devops/issues/2)):
   le righe compaiono mentre lo script le stampa, invece di arrivare tutte
